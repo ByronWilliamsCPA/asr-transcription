@@ -134,3 +134,77 @@ def test_with_retries_does_not_retry_400_or_504():
         with pytest.raises(ApiError):
             with_retries(fail, sleep=lambda s: None)
         assert len(calls) == 1
+
+
+def test_with_retries_retries_429():
+    calls, sleeps = [], []
+
+    def limited():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ApiError(429, "slow down")
+        return {"ok": True}
+
+    assert with_retries(limited, sleep=sleeps.append) == {"ok": True}
+    assert sleeps == [2]
+
+
+def test_with_retries_exhausts_delays_then_reraises_the_api_error():
+    calls, sleeps = [], []
+
+    def always_busy():
+        calls.append(1)
+        raise ApiError(503, "busy")
+
+    with pytest.raises(ApiError) as exc:
+        with_retries(always_busy, sleep=sleeps.append)
+    assert exc.value.status_code == 503 and exc.value.body == "busy"
+    assert sleeps == [2, 8, 30] and len(calls) == 4
+
+
+def test_with_retries_retries_transport_errors():
+    calls, sleeps = [], []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 2:
+            raise httpx.ConnectError("reset")
+        return {"ok": True}
+
+    assert with_retries(flaky, sleep=sleeps.append) == {"ok": True}
+    assert sleeps == [2]
+
+
+def test_with_retries_does_not_retry_read_timeout():
+    calls = []
+
+    def slow():
+        calls.append(1)
+        raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(httpx.ReadTimeout):
+        with_retries(slow, sleep=lambda s: None)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>gateway</html>"),
+        httpx.Response(200, json=["not", "an", "object"]),
+        httpx.Response(200, json={"error": {"message": "model overloaded"}}),
+        httpx.Response(200, json={"status": "failed", "output": []}),
+        httpx.Response(200, json={"status": "incomplete", "output": []}),
+    ],
+)
+def test_error_shaped_200_bodies_raise_api_error(part, response):
+    with pytest.raises(ApiError):
+        call_openrouter_responses(client_for(lambda r: response), "or-test",
+                                  CONTENDERS["gemini-3-5-flash"], part, [])
+
+
+def test_normal_success_bodies_are_unchanged(part):
+    body = {"status": "completed", "output": [], "usage": {"cost": 0.01}}
+    raw = call_openrouter_responses(client_for(lambda r: httpx.Response(200, json=body)), "or-test",
+                                    CONTENDERS["gemini-3-5-flash"], part, [])
+    assert raw == body
