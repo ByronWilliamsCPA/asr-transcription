@@ -80,3 +80,84 @@ def test_prepare_refuses_a_stale_original_copy(tmp_path):
     stale.write_bytes(b"not the same audio")
     with pytest.raises(ValueError, match="does not match the source"):
         prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+
+
+# --- Task 8 fix round 1: reruns against the preserved original --------------
+
+
+def _tone(path, seconds=12):
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", str(path)],
+        check=True,
+    )
+
+
+def _snapshot(path):
+    st = path.stat()
+    return (path.read_bytes(), st.st_mtime_ns, st.st_mode)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_prepare_rerun_with_matching_original_leaves_source_and_original_untouched(tmp_path):
+    source = tmp_path / "tone.mp3"
+    _tone(source)
+    audio_dir = tmp_path / "audio"
+    first = prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+    original = audio_dir / "original.mp3"
+    before_source, before_original = _snapshot(source), _snapshot(original)
+
+    second = prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+
+    assert _snapshot(source) == before_source
+    assert _snapshot(original) == before_original
+    assert not original.stat().st_mode & 0o222  # still read-only
+    assert second["source_sha256"] == first["source_sha256"]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_prepare_rerun_with_source_missing_uses_the_recorded_hash(tmp_path):
+    source = tmp_path / "tone.mp3"
+    _tone(source)
+    audio_dir = tmp_path / "audio"
+    first = prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+    expected_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    original = audio_dir / "original.mp3"
+    before_original = _snapshot(original)
+    source.unlink()  # for example OneDrive is offline or the file moved
+
+    second = prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+
+    assert second["source_sha256"] == expected_sha == first["source_sha256"]
+    assert second["source_size"] == first["source_size"]
+    assert not source.exists()  # prepare did not recreate it
+    assert _snapshot(original) == before_original
+    assert len(second["chunks"]) == len(first["chunks"])
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_prepare_rerun_with_source_missing_refuses_a_changed_original(tmp_path):
+    source = tmp_path / "tone.mp3"
+    _tone(source)
+    audio_dir = tmp_path / "audio"
+    prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+    original = audio_dir / "original.mp3"
+    original.chmod(0o644)
+    original.write_bytes(b"corrupted copy")
+    source.unlink()
+    with pytest.raises(ValueError, match="does not match the recorded source sha256"):
+        prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
+
+
+def test_prepare_with_source_missing_and_nothing_to_reuse_names_both_gaps(tmp_path):
+    audio_dir = tmp_path / "audio"
+    with pytest.raises(FileNotFoundError, match="original.mp3") as err:
+        prepare(tmp_path / "gone.mp3", audio_dir, target=10.0, smoke_seconds=5.0)
+    assert "gone.mp3" in str(err.value) and "prep.json" in str(err.value)
+
+
+def test_prepare_with_source_missing_and_original_but_no_recorded_hash_raises_clearly(tmp_path):
+    audio_dir = tmp_path / "audio"
+    audio_dir.mkdir()
+    (audio_dir / "original.mp3").write_bytes(b"orphan")
+    with pytest.raises(FileNotFoundError, match="prep.json"):
+        prepare(tmp_path / "gone.mp3", audio_dir, target=10.0, smoke_seconds=5.0)

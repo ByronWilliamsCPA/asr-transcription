@@ -100,15 +100,37 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_original(source: Path, original: Path, prep_json: Path) -> tuple[int, str]:
+    """Return (size, sha256) of the source, making sure original.mp3 is a faithful copy of it.
+
+    When the source is gone (offline OneDrive, moved file), fall back to the hash that the earlier
+    prep run recorded in prep.json, and compare the preserved original against that instead.
+    """
+    if source.exists():
+        if not original.exists():
+            shutil.copyfile(source, original)
+            original.chmod(0o444)
+        digest = sha256_of(source)
+        if sha256_of(original) != digest:
+            raise ValueError(f"{original} does not match the source {source}; delete it and re-run prep")
+        return source.stat().st_size, digest
+    recorded = json.loads(prep_json.read_text()) if prep_json.exists() else {}
+    if not original.exists() or not recorded.get("source_sha256"):
+        raise FileNotFoundError(
+            f"source {source} is missing and there is no {original} with a sha256 recorded in {prep_json} to reuse"
+        )
+    if sha256_of(original) != recorded["source_sha256"]:
+        raise ValueError(
+            f"{original} does not match the recorded source sha256 in {prep_json} and the source {source} "
+            "is missing; restore the source or delete audio/ and re-run prep"
+        )
+    return recorded.get("source_size", original.stat().st_size), recorded["source_sha256"]
+
+
 def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds: float = 300.0) -> dict:
     audio_dir.mkdir(parents=True, exist_ok=True)
     original = audio_dir / "original.mp3"
-    if not original.exists():
-        shutil.copyfile(source, original)
-        original.chmod(0o444)
-    source_sha256 = sha256_of(source)
-    if sha256_of(original) != source_sha256:
-        raise ValueError(f"{original} does not match the source {source}; delete it and re-run prep")
+    source_size, source_sha256 = _verify_original(source, original, audio_dir / "prep.json")
     work = audio_dir / "work.mp3"
     make_working_copy(original, work)
     duration = probe_duration(work)
@@ -118,7 +140,7 @@ def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds:
     smoke = audio_dir / "smoke.mp3"
     _cut(work, 0.0, smoke_len, smoke)
     info = {
-        "source_size": source.stat().st_size,
+        "source_size": source_size,
         "source_sha256": source_sha256,
         "duration": duration,
         "work": str(work),

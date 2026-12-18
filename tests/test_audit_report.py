@@ -107,6 +107,42 @@ def test_run_audit_gives_lighthouse_a_served_http_url_not_a_file_url(tmp_path, m
     assert "served marker" in seen["body"]
 
 
+def test_run_audit_runs_lighthouse_outside_the_project_root(tmp_path, monkeypatch):
+    """Under WSL, Chrome writes C:\\Users\\...\\lighthouse.* temp dirs into the cwd; keep that off the repo."""
+    calls = []
+    _fake_audit_tools(monkeypatch, calls)
+    html = tmp_path / "transcript.html"
+    html.write_text("<html></html>")
+    root = tmp_path / "root"
+    root.mkdir()
+
+    run_audit(html, tmp_path / "audit", root)
+
+    lighthouse_kwargs = calls[0][1]
+    cwd = Path(lighthouse_kwargs["cwd"]).resolve()
+    assert cwd != root.resolve() and root.resolve() not in cwd.parents
+    assert Path.cwd().resolve() != cwd
+
+
+def test_run_audit_passes_lighthouse_an_absolute_output_path(tmp_path, monkeypatch):
+    """The cwd changes for Lighthouse, so a relative out_dir must not be resolved against it."""
+    calls = []
+    _fake_audit_tools(monkeypatch, calls)
+    html = tmp_path / "transcript.html"
+    html.write_text("<html></html>")
+    monkeypatch.chdir(tmp_path)
+
+    run_audit(html, Path("audit"), tmp_path)
+
+    output_arg = next(a for a in calls[0][0] if a.startswith("--output-path="))
+    assert Path(output_arg.split("=", 1)[1]).is_absolute()
+
+
+def test_gitignore_covers_lighthouse_temp_dirs():
+    lines = (Path(__file__).resolve().parent.parent / ".gitignore").read_text().splitlines()
+    assert "lighthouse.*" in lines and "**/lighthouse.*/" in lines
+
+
 def test_run_audit_without_chrome_raises_before_running_anything(tmp_path, monkeypatch):
     monkeypatch.setattr(audit.shutil, "which", lambda name: None)
     monkeypatch.setattr(audit.subprocess, "run", lambda *a, **k: pytest.fail("subprocess must not run"))
@@ -200,3 +236,16 @@ def test_build_report_tolerates_missing_summary_json(tmp_path):
 
     assert "| OpenAI whisper-1 | unknown | unknown | unknown | unknown | unknown | unknown | unknown |" in text
     assert "[00:00:00] Speaker 1: Welcome to the Oregon Investment Council." in text
+
+
+def test_report_notes_cell_shows_the_no_timestamps_note(tmp_path):
+    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+
+    base = tmp_path / "gpt-transcribe"
+    base.mkdir()
+    t = Transcript("gpt-transcribe", [Segment(0.0, 600.0, None, "Whole chunk.")], notes=[NO_TIMESTAMPS_NOTE])
+    (base / "normalized.json").write_text(json.dumps(t.to_dict()))
+    report = build_report(tmp_path, [])
+    row = next(line for line in report.splitlines() if line.startswith("| ") and "Whole chunk" not in line
+               and NO_TIMESTAMPS_NOTE in line)
+    assert row.endswith(f"| {NO_TIMESTAMPS_NOTE} |")

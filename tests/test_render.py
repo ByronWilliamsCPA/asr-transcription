@@ -255,3 +255,14 @@ def test_fmt_clock_edge_cases():
     assert fmt_clock(3599.99) == "00:59:59"
     assert fmt_clock(3600) == "01:00:00"
     assert fmt_clock(36000 + 61) == "10:01:01"
+
+
+def test_page_shows_the_no_timestamps_note_and_stamps_each_block_at_part_start():
+    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+
+    t = Transcript("gpt-transcribe", [Segment(600.0, 1200.0, None, "Second chunk.")], notes=[NO_TIMESTAMPS_NOTE])
+    html = render_page(t, "GPT Transcribe", [], "2026-12-17")
+    assert htmllib.escape(NO_TIMESTAMPS_NOTE) in html
+    aside = html.split("<aside", 1)[1].split("</aside>", 1)[0]
+    assert htmllib.escape(NO_TIMESTAMPS_NOTE) in aside  # in the notice at the top, before any stamp
+    assert '<time datetime="PT0H10M0S">00:10:00</time>' in html
