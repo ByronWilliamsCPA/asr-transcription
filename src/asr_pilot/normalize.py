@@ -15,6 +15,7 @@ UNSTABLE_NOTE = (
 
 
 def speaker_label(value) -> str | None:
+    # #ASSUME: vendor speaker ids are zero-based (shown as id + 1). #VERIFY: Task 8 smoke test.
     if value is None or value == "":
         return None
     if isinstance(value, int):
@@ -32,6 +33,7 @@ def _single(text: str, part: Part) -> list[Segment]:
 
 
 def from_openai_verbose(raw: dict, part: Part) -> list[Segment]:
+    # #ASSUME: segment start/end are relative to the chunk, so part.start is added. #VERIFY: Task 8 smoke test.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], None, s["text"].strip())
         for s in raw.get("segments", [])
@@ -45,6 +47,7 @@ def from_openai_json(raw: dict, part: Part) -> list[Segment]:
 
 
 def from_openai_diarized(raw: dict, part: Part) -> list[Segment]:
+    # #ASSUME: times are chunk-relative and diarized speakers arrive as letters. #VERIFY: Task 8 smoke test.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker")), s["text"].strip())
         for s in raw.get("segments", [])
@@ -54,6 +57,7 @@ def from_openai_diarized(raw: dict, part: Part) -> list[Segment]:
 
 
 def from_deepgram(raw: dict, part: Part) -> list[Segment]:
+    # #ASSUME: utterance times are chunk-relative and speaker ids zero-based. #VERIFY: Task 8 smoke test.
     results = raw.get("results", {})
     segs = [
         Segment(part.start + u["start"], part.start + u["end"], speaker_label(u.get("speaker")), u["transcript"].strip())
@@ -72,6 +76,7 @@ def _cue_text(word: str) -> str:
 
 
 def from_openrouter_stt(raw: dict, part: Part) -> list[Segment]:
+    # #ASSUME: STT returns segments with a speaker key, and words[type=audio_event] for sounds. #VERIFY: Task 8 smoke test.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker", s.get("speaker_label"))), s["text"].strip())
         for s in raw.get("segments", [])
@@ -86,47 +91,112 @@ def from_openrouter_stt(raw: dict, part: Part) -> list[Segment]:
 
 
 def extract_response_text(raw: dict) -> str:
-    """Join output_text items from an OpenRouter Responses API reply."""
+    """Join output_text items from an OpenRouter Responses API reply.
+
+    Raises ValueError (naming the status or error message, never a key or header)
+    when the reply is an error body, is not completed, or has no output.
+    """
     # #ASSUME: reply shape output[].content[] with type "output_text". #VERIFY: Task 8 smoke test.
+    error = raw.get("error")
+    if error:
+        message = error.get("message") if isinstance(error, dict) else error
+        raise ValueError(f"response carried an error: {str(message)[:300]}")
+    status = raw.get("status", "completed")
+    if status != "completed":
+        details = raw.get("incomplete_details")
+        reason = details.get("reason") if isinstance(details, dict) else None
+        raise ValueError(f"response status is {status!r}" + (f" ({reason})" if reason else ""))
+    output = raw.get("output")
+    top_level = raw.get("output_text")
+    if not isinstance(output, list):
+        if isinstance(top_level, str):
+            return top_level
+        raise ValueError("response has no output")
     chunks = []
-    for item in raw.get("output", []):
-        for content in item.get("content", []) or []:
+    for item in output:
+        if not isinstance(item, dict):
+            continue
+        content_items = item.get("content")
+        for content in content_items if isinstance(content_items, list) else []:
+            if not isinstance(content, dict):
+                continue
             if content.get("type") == "output_text" and content.get("text"):
                 chunks.append(content["text"])
+    if not chunks and isinstance(top_level, str):
+        return top_level
     return "\n".join(chunks)
 
 
-_STAMP = re.compile(r"^\s*\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*(.*)$")
-_CUE = re.compile(r"\[(.+?)\]")
-_SPEAKER = re.compile(r"^([^:\[\]]{1,40}):\s+(.*)$")
+_TIME = r"\d+:\d{2}(?::\d{2})?"
+# [MM:SS], [H:MM:SS] or a range such as [00:05 - 00:09] (only the first time is used).
+_STAMP = re.compile(
+    rf"^\s*\[\s*(\d+):(\d{{2}})(?::(\d{{2}}))?\s*(?:[-\u2013\u2014]\s*{_TIME}\s*)?\]\s*(.*)$"
+)
+_CUES = re.compile(r"(?:\s*\[[^\[\]]+\])+\s*")
+_CUE = re.compile(r"\[([^\[\]]+)\]")
+_SPEAKER = re.compile(r"^([^:\[\]]{1,40}):(?:\s+(.*))?$")
+_FENCE = re.compile(r"^\s*```[\w+-]*\s*$")
 
 
-def from_gemini_text(text: str, part: Part) -> list[Segment]:
-    entries: list[list] = []  # [start_seconds, speaker, text, kind]
-    for line in text.splitlines():
+def _gemini_note(part: Part, what: str) -> str:
+    return f"Part {part.index + 1}: {what}"
+
+
+def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> list[Segment]:
+    """Parse '[MM:SS] Speaker: text' lines. Never drops text.
+
+    Output with no usable timestamps becomes one untimed segment for the whole part;
+    text before the first timestamp is kept as untimed text at part start. Either
+    case appends an explanatory note to `notes` when a list is given.
+    """
+    # #ASSUME: [MM:SS] stamps are relative to the chunk, so part.start is added. #VERIFY: Task 8 smoke test.
+    lines = [ln for ln in text.splitlines() if not _FENCE.match(ln)]
+    preamble: list[str] = []
+    entries: list[list] = []  # [start_seconds, speaker, text, kind, line_number]
+    for number, line in enumerate(lines):
         m = _STAMP.match(line)
         if not m:
-            if entries and line.strip():
-                entries[-1][2] += " " + line.strip()
+            body = line.strip()
+            if not body:
+                continue
+            if entries:
+                entries[-1][2] = f"{entries[-1][2]} {body}".strip()
+            else:
+                preamble.append(body)
             continue
         g1, g2, g3, rest = int(m.group(1)), int(m.group(2)), m.group(3), m.group(4).strip()
         seconds = g1 * 3600 + g2 * 60 + int(g3) if g3 is not None else g1 * 60 + g2
-        cue = _CUE.fullmatch(rest)
-        if cue:
-            entries.append([part.start + seconds, None, cue.group(1).strip(), "cue"])
+        start = part.start + seconds
+        if rest and _CUES.fullmatch(rest):
+            entries.extend([start, None, c.strip(), "cue", number] for c in _CUE.findall(rest))
             continue
         sp = _SPEAKER.match(rest)
-        entries.append([part.start + seconds, sp.group(1).strip() if sp else None,
-                        sp.group(2).strip() if sp else rest, "speech"])
+        if sp:
+            entries.append([start, sp.group(1).strip(), (sp.group(2) or "").strip(), "speech", number])
+        else:
+            entries.append([start, None, rest, "speech", number])
+    entries = [e for e in entries if e[2]]
+    if not entries:
+        if notes is not None and preamble:
+            notes.append(_gemini_note(part, "timestamps could not be parsed; text kept as one untimed segment."))
+        return _single("\n".join(preamble), part)
     segs = []
-    for i, (start, speaker, body, kind) in enumerate(entries):
-        end = entries[i + 1][0] if i + 1 < len(entries) else part.end
+    if preamble:
+        if notes is not None:
+            notes.append(_gemini_note(part, "text before the first timestamp kept as untimed text at part start."))
+        first = entries[0][0]
+        segs.append(Segment(part.start, min(max(first, part.start), max(part.end, part.start)),
+                            None, "\n".join(preamble)))
+    for i, (start, speaker, body, kind, number) in enumerate(entries):
+        # #ASSUME: the last segment ends at part.end (the model gives no end time). #VERIFY: Task 8 smoke test.
+        following = [e[0] for e in entries[i + 1:] if e[4] != number]
+        end = following[0] if following else part.end
         segs.append(Segment(start, min(max(end, start), max(part.end, start)), speaker, body, kind))
     return segs
 
 
-def from_gemini_raw(raw: dict, part: Part) -> list[Segment]:
-    return from_gemini_text(extract_response_text(raw), part)
+def from_gemini_raw(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+    return from_gemini_text(extract_response_text(raw), part, notes)
 
 
 PARSERS = {
@@ -139,13 +209,20 @@ PARSERS = {
 }
 
 
+# Parsers that accept an optional notes list as a third argument.
+_NOTE_AWARE = {from_gemini_raw}
+
+
 def normalize(contender: Contender, parts_raws: list[tuple[Part, dict]]) -> Transcript:
     parser = PARSERS[contender.id]
     segments: list[Segment] = []
-    for part, raw in sorted(parts_raws, key=lambda pr: pr[0].index):
-        segments.extend(parser(raw, part))
-    segments.sort(key=lambda s: s.start)
     notes: list[str] = []
+    for part, raw in sorted(parts_raws, key=lambda pr: pr[0].index):
+        if parser in _NOTE_AWARE:
+            segments.extend(parser(raw, part, notes))
+        else:
+            segments.extend(parser(raw, part))
+    segments.sort(key=lambda s: s.start)
     has_speakers = any(s.speaker for s in segments)
     if has_speakers and len(parts_raws) > 1:
         notes.append(UNSTABLE_NOTE)
