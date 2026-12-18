@@ -307,3 +307,77 @@ def test_mixed_timed_and_untimed_segments_are_ordered_and_each_kind_keeps_its_ow
     body = render_page(t, "Gemini", AGENDA, "2026-12-17").split("<main", 1)[1]
     assert re.findall(r"<h2 id=\"s\d+\">(.*?)</h2>", body) == ["Part starting at 00:00:00", "4. Benchmarking"]
     assert len(set(re.findall(r'<h2 id="(s\d+)"', body))) == 2
+
+
+def _headings_and_ids(html: str) -> tuple[list[str], list[str]]:
+    body = html.split("<main", 1)[1]
+    return re.findall(r"<h2 id=\"s\d+\">(.*?)</h2>", body), re.findall(r'<h2 id="(s\d+)"', body)
+
+
+def test_untimed_part_inside_a_timed_agenda_section_keeps_chronological_order():
+    # Gemini returned no stamps for chunk 2 only (part starting at 600 s); agenda item 1 spans 0 s to 3119 s.
+    t = Transcript("gemini-3-5-flash", [
+        Segment(0.0, 5.0, "Chair", "First chunk, timed."),
+        Segment(600.0, 1200.0, None, "Second chunk, untimed.", timed=False),
+        Segment(1200.0, 1205.0, "Chair", "Third chunk, timed."),
+        Segment(3200.0, 3210.0, "Chair", "Benchmarking starts."),
+    ])
+    html = render_page(t, "Gemini", AGENDA, "2026-12-17")
+    headings, ids = _headings_and_ids(html)
+    assert headings == ["1. Minutes", "Part starting at 00:10:00", "1. Minutes (continued)", "4. Benchmarking"]
+    assert len(set(ids)) == len(ids) == 4
+    assert re.findall(r"<time datetime=\"[^\"]+\">(\d\d:\d\d:\d\d)</time>", html) == [
+        "00:00:00", "00:10:00", "00:20:00", "00:53:20"]
+    assert html.count("<h1>") == 1
+    probe = Probe()
+    probe.feed(html)
+    assert probe.h1 == 1
+    assert probe.h2 == 5  # four sections plus the Contents heading
+    # The untimed part never carries an agenda title and every title is reachable from the contents list.
+    nav = html.split("<nav", 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r"<a href=\"#(s\d+)\">", nav) == ids
+
+
+def test_agenda_heading_split_twice_uses_continued_form_and_unique_ids():
+    t = Transcript("gemini-3-5-flash", [
+        Segment(0.0, 5.0, "Chair", "A."),
+        Segment(600.0, 1200.0, None, "B untimed.", timed=False),
+        Segment(1200.0, 1205.0, "Chair", "C."),
+        Segment(1800.0, 2400.0, None, "D untimed.", timed=False),
+        Segment(2400.0, 2405.0, "Chair", "E."),
+    ])
+    headings, ids = _headings_and_ids(render_page(t, "Gemini", AGENDA, "2026-12-17"))
+    assert headings == ["1. Minutes", "Part starting at 00:10:00", "1. Minutes (continued)",
+                        "Part starting at 00:30:00", "1. Minutes (continued)"]
+    assert len(set(ids)) == len(ids)
+
+
+def test_untimed_part_before_and_after_agenda_boundary_orders_by_content_start():
+    t = Transcript("gemini-3-5-flash", [
+        Segment(10.0, 12.0, "Chair", "Minutes."),
+        Segment(3000.0, 3600.0, None, "Spans the boundary.", timed=False),
+        Segment(3300.0, 3310.0, "Chair", "Benchmarking."),
+    ])
+    html = render_page(t, "Gemini", AGENDA, "2026-12-17")
+    assert _headings_and_ids(html)[0] == ["1. Minutes", "Part starting at 00:50:00", "4. Benchmarking"]
+    assert re.findall(r"<time datetime=\"[^\"]+\">(\d\d:\d\d:\d\d)</time>", html) == [
+        "00:00:10", "00:50:00", "00:55:00"]
+
+
+def test_end_boundary_is_taken_from_timed_segments_only(monkeypatch):
+    import asr_pilot.render as render
+
+    seen: list[float] = []
+    real = render.section_starts
+
+    def spy(last_start, agenda, block_seconds=600.0):
+        seen.append(last_start)
+        return real(last_start, agenda, block_seconds)
+
+    monkeypatch.setattr(render, "section_starts", spy)
+    t = Transcript("gemini-3-5-flash", [
+        Segment(10.0, 12.0, "Chair", "Timed."),
+        Segment(6000.0, 6600.0, None, "Untimed late part.", timed=False),
+    ])
+    render_page(t, "Gemini", [], "2026-12-17")
+    assert seen == [10.0, 10.0]

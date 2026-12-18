@@ -87,26 +87,54 @@ def merge_turns(
     return turns
 
 
-def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float = 600.0) -> list[Section]:
-    """Agenda (or time-block) sections for timed turns; plain part sections for untimed ones.
+def timed_last_start(turns_or_segments: Sequence[Turn] | Sequence[Segment]) -> float:
+    """Latest start among timed items; untimed blocks carry only a part start and never set the end boundary."""
+    return max((item.start for item in turns_or_segments if item.timed), default=0.0)
 
-    An untimed turn carries only its part start, so an agenda heading could claim content the part
-    does not hold. Each untimed part gets a heading with its start time and no agenda title.
+
+def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float = 600.0) -> list[Section]:
+    """Sections in chronological order of content start.
+
+    Timed turns get agenda (or time-block) headings. An untimed turn carries only its part start, so
+    an agenda heading could claim content the part does not hold: each untimed part gets a plain
+    "Part starting at hh:mm:ss" heading and no agenda title. An untimed part splits the timed turns
+    around it into separate runs, each bucketed by agenda as usual; an agenda heading that reappears
+    after an untimed part reads "<title> (continued)".
     """
-    timed_turns = [t for t in turns if t.timed]
-    last = max((t.start for t in timed_turns), default=0.0)
-    starts, titles = section_starts(last, agenda, block_seconds)
-    buckets: list[list[Turn]] = [[] for _ in starts]
-    for turn in timed_turns:
-        buckets[max(0, bisect_right(starts, turn.start) - 1)].append(turn)
-    found = [(starts[i], titles[i], buckets[i]) for i in range(len(starts)) if buckets[i]]
-    parts: dict[float, list[Turn]] = {}
-    for turn in turns:
-        if not turn.timed:
-            parts.setdefault(turn.start, []).append(turn)
-    found += [(start, f"Part starting at {fmt_clock(start)}", group) for start, group in parts.items()]
-    found.sort(key=lambda item: item[0])  # stable: a timed section before an untimed part at the same start
-    return [Section(f"s{i}", title, group) for i, (_, title, group) in enumerate(found)]
+    ordered = sorted(turns, key=lambda t: (t.start, not t.timed))  # stable; timed first at an equal start
+    starts, titles = section_starts(timed_last_start(turns), agenda, block_seconds)
+    headings: list[tuple[str, list[Turn]]] = []
+    seen_buckets: set[int] = set()
+    run: list[Turn] = []
+    part: list[Turn] = []
+
+    def flush_run() -> None:
+        buckets: dict[int, list[Turn]] = {}
+        for turn in run:
+            buckets.setdefault(max(0, bisect_right(starts, turn.start) - 1), []).append(turn)
+        for index in sorted(buckets):
+            title = titles[index] + (" (continued)" if index in seen_buckets else "")
+            seen_buckets.add(index)
+            headings.append((title, buckets[index]))
+        run.clear()
+
+    def flush_part() -> None:
+        if part:
+            headings.append((f"Part starting at {fmt_clock(part[0].start)}", list(part)))
+            part.clear()
+
+    for turn in ordered:
+        if turn.timed:
+            flush_part()
+            run.append(turn)
+        else:
+            flush_run()
+            if part and part[0].start != turn.start:
+                flush_part()
+            part.append(turn)
+    flush_run()
+    flush_part()
+    return [Section(f"s{i}", title, group) for i, (title, group) in enumerate(headings)]
 
 
 # #ASSUME: the CSS colours below (#1a1a1a, #3d3d3d, #0b4f9c on #ffffff; #767676 rule) meet WCAG 2.1 AA
@@ -163,8 +191,7 @@ _TEMPLATE = _ENV.from_string(TEMPLATE)
 
 
 def render_page(transcript: Transcript, label: str, agenda: list[dict], generated_on: str) -> str:
-    last = max((seg.start for seg in transcript.segments), default=0.0)
-    starts, _ = section_starts(last, agenda)
+    starts, _ = section_starts(timed_last_start(transcript.segments), agenda)
     turns = merge_turns(transcript.segments, boundaries=starts)
     sections = build_sections(turns, agenda)
     return _TEMPLATE.render(
