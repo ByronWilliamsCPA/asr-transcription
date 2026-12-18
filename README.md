@@ -1,0 +1,19 @@
+# ASR transcription pilot
+
+Compares speech-to-text models on one public meeting recording and renders
+each result as an accessible HTML transcript. See
+`docs/superpowers/specs/2026-12-17-asr-pilot-design.md`.
+
+Keys: set `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` and `OPENROUTER_API_KEY` in the
+environment, or point `ASR_PILOT_ENV_FILE` at a `.env` that defines them. Only
+those three names are read; the file is never sourced.
+
+Typical run:
+
+    uv run asr-pilot prep --source "/path/to/meeting.mp3"
+    uv run asr-pilot run all --smoke
+    uv run asr-pilot build all --smoke
+    uv run asr-pilot run all
+    uv run asr-pilot build all
+    uv run asr-pilot audit
+    uv run asr-pilot report

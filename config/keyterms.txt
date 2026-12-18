@@ -1,0 +1,8 @@
+# One term per line. Lines starting with # are ignored.
+Oregon Investment Council
+Oregon Public Employees Retirement Fund
+OPERF
+Oregon State Treasury
+asset allocation
+private equity
+basis points
