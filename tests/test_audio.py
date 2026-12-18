@@ -1,3 +1,5 @@
+import hashlib
+import json
 import shutil
 import subprocess
 
@@ -60,3 +62,21 @@ def test_prepare_end_to_end_on_a_synthetic_tone(tmp_path):
     assert chunks[0].start == 0.0 and abs(chunks[-1].end - info["duration"]) < 0.01
     assert all(isinstance(p, Part) and p.path.exists() for p in chunks)
     assert abs(probe_duration(chunks[0].path) - (chunks[0].end - chunks[0].start)) < 1.0
+    recorded = json.loads((audio_dir / "prep.json").read_text())
+    assert recorded["source_size"] == source.stat().st_size
+    assert recorded["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_prepare_refuses_a_stale_original_copy(tmp_path):
+    source = tmp_path / "tone.mp3"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=12", str(source)],
+        check=True,
+    )
+    audio_dir = tmp_path / "audio"
+    audio_dir.mkdir()
+    stale = audio_dir / "original.mp3"
+    stale.write_bytes(b"not the same audio")
+    with pytest.raises(ValueError, match="does not match the source"):
+        prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)

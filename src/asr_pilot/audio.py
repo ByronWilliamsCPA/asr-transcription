@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -91,12 +92,23 @@ def cut_chunks(work: Path, bounds: list[float], out_dir: Path) -> list[Part]:
     return parts
 
 
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds: float = 300.0) -> dict:
     audio_dir.mkdir(parents=True, exist_ok=True)
     original = audio_dir / "original.mp3"
     if not original.exists():
         shutil.copyfile(source, original)
         original.chmod(0o444)
+    source_sha256 = sha256_of(source)
+    if sha256_of(original) != source_sha256:
+        raise ValueError(f"{original} does not match the source {source}; delete it and re-run prep")
     work = audio_dir / "work.mp3"
     make_working_copy(original, work)
     duration = probe_duration(work)
@@ -106,6 +118,8 @@ def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds:
     smoke = audio_dir / "smoke.mp3"
     _cut(work, 0.0, smoke_len, smoke)
     info = {
+        "source_size": source.stat().st_size,
+        "source_sha256": source_sha256,
         "duration": duration,
         "work": str(work),
         "smoke": str(smoke),
