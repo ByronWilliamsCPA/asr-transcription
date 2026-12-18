@@ -1,10 +1,13 @@
 from pathlib import Path
 
+import pytest
+
 from asr_pilot.audio import Part
 from asr_pilot.contenders import CONTENDERS
 from asr_pilot.normalize import (
     extract_response_text,
     from_deepgram,
+    from_gemini_raw,
     from_gemini_text,
     from_openai_diarized,
     from_openai_json,
@@ -108,3 +111,155 @@ def test_normalize_single_part_has_no_speaker_warning():
     c = CONTENDERS["deepgram-nova-3"]
     raw = {"results": {"utterances": [{"start": 0.0, "end": 1.0, "transcript": "Hi.", "speaker": 0}]}}
     assert normalize(c, [(part(), raw)]).notes == []
+
+
+# --- Task 4 review fixes -------------------------------------------------
+
+
+def test_gemini_text_without_stamps_keeps_all_text_and_notes_it():
+    notes: list[str] = []
+    segs = from_gemini_text("Chair: hello\nMember: hi", part(start=600.0, end=900.0), notes)
+    assert segs == [Segment(600.0, 900.0, None, "Chair: hello\nMember: hi")]
+    assert len(notes) == 1
+    assert "timestamps" in notes[0] and "part 1" in notes[0].lower()
+
+
+def test_gemini_text_without_stamps_works_without_notes_argument():
+    segs = from_gemini_text("Chair: hello", part(end=60.0))
+    assert segs == [Segment(0.0, 60.0, None, "Chair: hello")]
+
+
+def test_gemini_text_keeps_lines_before_first_stamp():
+    notes: list[str] = []
+    segs = from_gemini_text(
+        "Here is the transcript:\n[00:05] Chair: Hello.", part(start=100.0, end=200.0), notes
+    )
+    assert Segment(100.0, 105.0, None, "Here is the transcript:") in segs
+    assert Segment(105.0, 200.0, "Chair", "Hello.") in segs
+    assert any("before the first timestamp" in n for n in notes)
+
+
+def test_gemini_text_strips_code_fences():
+    fenced = "```text\n[00:05] Chair: Hello.\n[00:09] Member: Hi.\n```\n"
+    segs = from_gemini_text(fenced, part(end=60.0))
+    assert [s.text for s in segs] == ["Hello.", "Hi."]
+    assert segs[-1] == Segment(9.0, 60.0, "Member", "Hi.")
+
+
+def test_gemini_text_fence_only_wrapping_unstamped_text_still_falls_back():
+    notes: list[str] = []
+    segs = from_gemini_text("```\nplain words\n```", part(end=60.0), notes)
+    assert segs == [Segment(0.0, 60.0, None, "plain words")]
+    assert notes
+
+
+@pytest.mark.parametrize(
+    ("stamp", "seconds"),
+    [("[75:10]", 4510.0), ("[120:30]", 7230.0), ("[1:02:03]", 3723.0), ("[00:05 - 00:09]", 5.0),
+     ("[00:05 \u2013 00:09]", 5.0), ("[01:00:05 - 01:00:09]", 3605.0)],
+)
+def test_gemini_text_accepts_wide_minutes_hours_and_ranges(stamp, seconds):
+    segs = from_gemini_text(f"{stamp} Chair: Hello.", part(end=9000.0))
+    assert segs == [Segment(seconds, 9000.0, "Chair", "Hello.")]
+
+
+def test_gemini_text_empty_entry_makes_no_segment():
+    segs = from_gemini_text("[00:05]\n[00:10] Chair: Hello.", part(end=60.0))
+    assert segs == [Segment(10.0, 60.0, "Chair", "Hello.")]
+
+
+def test_gemini_text_empty_entry_does_not_shorten_previous_segment():
+    segs = from_gemini_text("[00:05] Chair: Hello.\n[00:08]\n[00:12] Member: Hi.", part(end=60.0))
+    assert segs[0] == Segment(5.0, 12.0, "Chair", "Hello.")
+
+
+def test_gemini_text_two_cues_on_one_line_become_two_clean_cues():
+    segs = from_gemini_text("[00:05] [applause] [laughter]\n[00:09] Chair: Order.", part(end=60.0))
+    assert segs[0] == Segment(5.0, 9.0, None, "applause", "cue")
+    assert segs[1] == Segment(5.0, 9.0, None, "laughter", "cue")
+    assert segs[2].text == "Order."
+
+
+def test_gemini_text_speaker_label_with_text_on_next_line():
+    segs = from_gemini_text("[00:05] Chair:\nGood morning.\n[00:09] Member: Hi.", part(end=60.0))
+    assert segs[0] == Segment(5.0, 9.0, "Chair", "Good morning.")
+
+
+def test_gemini_text_clock_time_in_body_is_not_a_speaker():
+    segs = from_gemini_text("[00:05] We adjourn at 10:30 sharp.", part(end=60.0))
+    assert segs == [Segment(5.0, 60.0, None, "We adjourn at 10:30 sharp.")]
+
+
+def test_gemini_raw_passes_notes_through():
+    notes: list[str] = []
+    raw = {"output": [{"content": [{"type": "output_text", "text": "no stamps here"}]}]}
+    assert from_gemini_raw(raw, part(end=60.0), notes) == [Segment(0.0, 60.0, None, "no stamps here")]
+    assert notes
+
+
+def test_normalize_gemini_offsets_later_part_and_notes_unparsed_part():
+    c = CONTENDERS["gemini-3-5-flash"]
+    p0, p1, p2 = part(0, 0.0, 600.0), part(1, 600.0, 1200.0), part(2, 1200.0, 1500.0)
+
+    def raw(text):
+        return {"output": [{"content": [{"type": "output_text", "text": text}]}]}
+
+    t = normalize(c, [
+        (p2, raw("unstamped words")),
+        (p1, raw("[00:05] Chair Smith: Second.\n[01:40] [gavel]")),
+        (p0, raw("[00:05] Chair Smith: First.")),
+    ])
+    assert [(s.start, s.text) for s in t.segments] == [
+        (5.0, "First."), (605.0, "Second."), (700.0, "gavel"), (1200.0, "unstamped words")]
+    assert t.segments[1].end == 700.0
+    assert t.segments[2].end == 1200.0
+    assert any("Part 3" in n and "timestamps" in n for n in t.notes)
+    assert not any("Part 1" in n or "Part 2" in n for n in t.notes)
+
+
+def test_extract_response_text_error_body_raises_naming_the_message():
+    with pytest.raises(ValueError, match="quota exceeded"):
+        extract_response_text({"error": {"message": "quota exceeded", "code": 429}})
+
+
+def test_extract_response_text_incomplete_status_raises_naming_status():
+    raw = {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"},
+           "output": [{"type": "reasoning", "content": []}]}
+    with pytest.raises(ValueError, match="incomplete.*max_output_tokens"):
+        extract_response_text(raw)
+
+
+def test_extract_response_text_missing_output_raises():
+    with pytest.raises(ValueError, match="output"):
+        extract_response_text({"status": "completed"})
+
+
+def test_extract_response_text_skips_non_dict_content_items():
+    raw = {"status": "completed", "output": [{"content": ["stray string", None,
+           {"type": "output_text", "text": "kept"}]}, "also stray"]}
+    assert extract_response_text(raw) == "kept"
+
+
+def test_extract_response_text_accepts_top_level_output_text():
+    assert extract_response_text({"status": "completed", "output_text": "whole reply"}) == "whole reply"
+
+
+def test_extract_response_text_completed_status_is_accepted():
+    raw = {"status": "completed", "output": [{"content": [{"type": "output_text", "text": "ok"}]}]}
+    assert extract_response_text(raw) == "ok"
+
+
+def test_openai_diarized_applies_nonzero_part_offset_once():
+    raw = {"segments": [{"speaker": "A", "start": 0.5, "end": 2.0, "text": "Good morning."}]}
+    assert from_openai_diarized(raw, part(1, 600.0, 1200.0)) == [
+        Segment(600.5, 602.0, "Speaker A", "Good morning.")]
+
+
+def test_openrouter_stt_applies_nonzero_part_offset_to_segments_and_cues():
+    raw = {
+        "segments": [{"start": 1.0, "end": 2.0, "text": "Hello there.", "speaker": "speaker_0"}],
+        "words": [{"word": "(applause)", "start": 2.1, "end": 2.9, "type": "audio_event"}],
+    }
+    segs = from_openrouter_stt(raw, part(1, 600.0, 1200.0))
+    assert Segment(601.0, 602.0, "Speaker 1", "Hello there.") in segs
+    assert Segment(602.1, 602.9, None, "applause", "cue") in segs
