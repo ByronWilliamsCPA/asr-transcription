@@ -14,8 +14,8 @@ UNSTABLE_NOTE = (
 )
 
 NO_TIMESTAMPS_NOTE = (
-    "The vendor returned no timestamps, so each part of the recording is shown as one block "
-    "stamped with the start time of that part, not the time of any utterance."
+    "For some or all parts the vendor returned no timestamps; those parts are shown as one block "
+    "stamped with the part start time."
 )
 
 

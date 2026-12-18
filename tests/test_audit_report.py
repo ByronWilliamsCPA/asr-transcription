@@ -138,9 +138,37 @@ def test_run_audit_passes_lighthouse_an_absolute_output_path(tmp_path, monkeypat
     assert Path(output_arg.split("=", 1)[1]).is_absolute()
 
 
-def test_gitignore_covers_lighthouse_temp_dirs():
-    lines = (Path(__file__).resolve().parent.parent / ".gitignore").read_text().splitlines()
-    assert "lighthouse.*" in lines and "**/lighthouse.*/" in lines
+def test_gitignore_ignores_lighthouse_temp_dirs_but_not_lighthouse_files():
+    repo = Path(__file__).resolve().parent.parent
+
+    def ignored(rel):
+        return subprocess.run(["git", "check-ignore", "-q", "--no-index", rel], cwd=repo).returncode == 0
+
+    assert ignored("lighthouse.abc123/x")
+    assert ignored("scoring/lighthouse.abc123/x")
+    assert not ignored("scoring/lighthouse.config.js")
+    assert not ignored("lighthouse.config.js")
+
+
+def test_run_audit_with_relative_paths_hands_subprocesses_only_absolute_paths(tmp_path, monkeypatch):
+    """The default `--root` is "."; Lighthouse runs from a temp cwd, so a relative executable would not resolve."""
+    calls = []
+    _fake_audit_tools(monkeypatch, calls)
+    project = tmp_path / "project"
+    (project / "out").mkdir(parents=True)
+    (project / "out" / "transcript.html").write_text("<html></html>")
+    monkeypatch.chdir(project)
+
+    run_audit(Path("out/transcript.html"), Path("out/audit"), Path("."))
+
+    (lh_cmd, lh_kwargs), (axe_cmd, axe_kwargs) = calls
+    assert Path(lh_cmd[0]).is_absolute() and Path(lh_cmd[0]) == project / "node_modules" / ".bin" / "lighthouse"
+    output_arg = next(a for a in lh_cmd if a.startswith("--output-path="))
+    assert Path(output_arg.split("=", 1)[1]).is_absolute()
+    assert all(Path(a).is_absolute() for a in axe_cmd[1:])  # script, input html, output json
+    assert Path(axe_cmd[1]) == project / "scoring" / "axe_audit.mjs"
+    assert Path(lh_kwargs["cwd"]).is_absolute() and Path(lh_kwargs["cwd"]).resolve() != project.resolve()
+    assert Path(axe_kwargs["cwd"]).is_absolute()
 
 
 def test_run_audit_without_chrome_raises_before_running_anything(tmp_path, monkeypatch):
