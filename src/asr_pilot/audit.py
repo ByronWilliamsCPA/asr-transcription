@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+import http.server
 import json
 import os
 import shutil
 import subprocess
+import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .env import KEY_NAMES
@@ -14,6 +20,31 @@ from .env import KEY_NAMES
 # #VERIFY: Task 8 smoke test (time `asr-pilot audit` on the smoke page; raise if it nears this).
 AUDIT_TIMEOUT_SECONDS = 300
 RESULT_FILES = ("audit_summary.json", "lighthouse.json", "axe.json")
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+@contextmanager
+def serve_page(html_path: Path) -> Iterator[str]:
+    """Serve a copy of one page on loopback and yield its http URL.
+
+    Lighthouse rejects file:// URLs with INVALID_URL (seen in the Task 8 smoke run). Only a copy
+    of the page is served, never its directory, so raw vendor responses stay unreachable.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copyfile(html_path, Path(tmp) / html_path.name)
+        handler = functools.partial(_QuietHandler, directory=tmp)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_address[1]}/{html_path.name}"
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 def summarize_lighthouse(lh: dict) -> dict:
@@ -47,14 +78,14 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
     # Node and Chrome never need the vendor keys, so they are not handed to those processes.
     env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES}
     env["CHROME_PATH"] = chrome
-    url = html_path.resolve().as_uri()
     lh_path = out_dir / "lighthouse.json"
-    subprocess.run(
-        [str(root / "node_modules" / ".bin" / "lighthouse"), url, "--only-categories=accessibility",
-         "--output=json", f"--output-path={lh_path}", "--quiet",
-         "--chrome-flags=--headless=new --no-sandbox"],
-        check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS,
-    )
+    with serve_page(html_path) as url:
+        subprocess.run(
+            [str(root / "node_modules" / ".bin" / "lighthouse"), url, "--only-categories=accessibility",
+             "--output=json", f"--output-path={lh_path}", "--quiet",
+             "--chrome-flags=--headless=new --no-sandbox"],
+            check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS,
+        )
     subprocess.run(
         ["node", str(root / "scoring" / "axe_audit.mjs"), str(html_path.resolve()), str(out_dir / "axe.json")],
         check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS, cwd=root,

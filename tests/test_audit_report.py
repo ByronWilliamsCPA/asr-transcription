@@ -81,6 +81,32 @@ def test_run_audit_invokes_lighthouse_and_axe_and_writes_summary(tmp_path, monke
                        "axe": {"violations": 1, "rules": ["region"], "incomplete": 0}}
 
 
+def test_run_audit_gives_lighthouse_a_served_http_url_not_a_file_url(tmp_path, monkeypatch):
+    """Lighthouse rejects file:// URLs (INVALID_URL), so the page must be served on loopback."""
+    import urllib.request
+
+    monkeypatch.setattr(audit.shutil, "which", lambda name: "/fake/chrome" if name == "google-chrome" else None)
+    html = tmp_path / "transcript.html"
+    html.write_text("<html>served marker</html>")
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "node":
+            payload, out = {"violations": [], "incomplete": []}, cmd[-1]
+        else:
+            seen["url"] = cmd[1]
+            seen["body"] = urllib.request.urlopen(cmd[1], timeout=5).read().decode()  # server is up during the call
+            payload = {"categories": {"accessibility": {"score": 1.0}}, "audits": {}}
+            out = next(a.split("=", 1)[1] for a in cmd if a.startswith("--output-path="))
+        Path(out).write_text(json.dumps(payload))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(audit.subprocess, "run", fake_run)
+    run_audit(html, tmp_path / "audit", tmp_path)
+    assert seen["url"].startswith("http://127.0.0.1:") and seen["url"].endswith("/transcript.html")
+    assert "served marker" in seen["body"]
+
+
 def test_run_audit_without_chrome_raises_before_running_anything(tmp_path, monkeypatch):
     monkeypatch.setattr(audit.shutil, "which", lambda name: None)
     monkeypatch.setattr(audit.subprocess, "run", lambda *a, **k: pytest.fail("subprocess must not run"))
@@ -127,6 +153,7 @@ def test_run_audit_deletes_stale_results_before_running(tmp_path, monkeypatch):
     monkeypatch.setattr(audit.subprocess, "run", failing)
     out_dir = tmp_path / "audit"
     _write_stale_audit(out_dir)
+    (tmp_path / "t.html").write_text("<html></html>")
 
     with pytest.raises(subprocess.CalledProcessError):
         run_audit(tmp_path / "t.html", out_dir, tmp_path)
