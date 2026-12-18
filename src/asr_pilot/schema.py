@@ -12,6 +12,7 @@ class Segment:
     speaker: str | None
     text: str
     kind: str = "speech"  # "speech" or "cue" (non-speech sound)
+    timed: bool = True  # False: the vendor gave no timing; start is only the part start
 
 
 @dataclass

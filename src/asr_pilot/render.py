@@ -27,6 +27,7 @@ class Turn:
     speaker: str | None
     text: str
     kind: str
+    timed: bool = True
 
     @property
     def clock(self) -> str:
@@ -75,23 +76,37 @@ def merge_turns(
     for seg in sorted(segments, key=lambda s: s.start):
         prev = turns[-1] if turns else None
         if (prev and seg.kind == "speech" and prev.kind == "speech"
+                and seg.timed and prev.timed
                 and seg.speaker is not None and seg.speaker == prev.speaker
                 and seg.start - prev.end <= max_gap
                 and bisect_right(cuts, seg.start) == bisect_right(cuts, prev.start)
                 and max(prev.end, seg.end) - prev.start <= max_turn_seconds):
             turns[-1] = Turn(prev.start, max(prev.end, seg.end), prev.speaker, prev.text + " " + seg.text, "speech")
         else:
-            turns.append(Turn(seg.start, seg.end, seg.speaker, seg.text, seg.kind))
+            turns.append(Turn(seg.start, seg.end, seg.speaker, seg.text, seg.kind, seg.timed))
     return turns
 
 
 def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float = 600.0) -> list[Section]:
-    last = max((t.start for t in turns), default=0.0)
+    """Agenda (or time-block) sections for timed turns; plain part sections for untimed ones.
+
+    An untimed turn carries only its part start, so an agenda heading could claim content the part
+    does not hold. Each untimed part gets a heading with its start time and no agenda title.
+    """
+    timed_turns = [t for t in turns if t.timed]
+    last = max((t.start for t in timed_turns), default=0.0)
     starts, titles = section_starts(last, agenda, block_seconds)
     buckets: list[list[Turn]] = [[] for _ in starts]
-    for turn in turns:
+    for turn in timed_turns:
         buckets[max(0, bisect_right(starts, turn.start) - 1)].append(turn)
-    return [Section(f"s{i}", titles[i], buckets[i]) for i in range(len(starts)) if buckets[i]]
+    found = [(starts[i], titles[i], buckets[i]) for i in range(len(starts)) if buckets[i]]
+    parts: dict[float, list[Turn]] = {}
+    for turn in turns:
+        if not turn.timed:
+            parts.setdefault(turn.start, []).append(turn)
+    found += [(start, f"Part starting at {fmt_clock(start)}", group) for start, group in parts.items()]
+    found.sort(key=lambda item: item[0])  # stable: a timed section before an untimed part at the same start
+    return [Section(f"s{i}", title, group) for i, (_, title, group) in enumerate(found)]
 
 
 # #ASSUME: the CSS colours below (#1a1a1a, #3d3d3d, #0b4f9c on #ffffff; #767676 rule) meet WCAG 2.1 AA

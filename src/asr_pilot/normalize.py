@@ -35,7 +35,7 @@ def speaker_label(value) -> str | None:
 
 def _single(text: str, part: Part) -> list[Segment]:
     text = text.strip()
-    return [Segment(part.start, part.end, None, text)] if text else []
+    return [Segment(part.start, part.end, None, text, timed=False)] if text else []
 
 
 def _untimed(text: str, part: Part, notes: list[str] | None) -> list[Segment]:
