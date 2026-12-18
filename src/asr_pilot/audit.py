@@ -75,13 +75,16 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
     # Node and Chrome never need the vendor keys, so they are not handed to those processes.
     env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES}
     env["CHROME_PATH"] = chrome
-    lh_path = out_dir / "lighthouse.json"
-    with serve_page(html_path) as url:
+    lh_path = (out_dir / "lighthouse.json").resolve()  # absolute: Lighthouse runs from another cwd
+    # Verified in the Task 8 smoke run: under WSL, Chrome writes C:\\Users\\...\\lighthouse.* temp dirs (they can
+    # hold page text) into its cwd. Run it from a throwaway directory, not the repo root and not the
+    # served directory, so nothing lands in the project or becomes reachable over HTTP.
+    with serve_page(html_path) as url, tempfile.TemporaryDirectory() as scratch:
         subprocess.run(
             [str(root / "node_modules" / ".bin" / "lighthouse"), url, "--only-categories=accessibility",
              "--output=json", f"--output-path={lh_path}", "--quiet",
              "--chrome-flags=--headless=new --no-sandbox"],
-            check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS,
+            check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS, cwd=scratch,
         )
     subprocess.run(
         ["node", str(root / "scoring" / "axe_audit.mjs"), str(html_path.resolve()), str(out_dir / "axe.json")],

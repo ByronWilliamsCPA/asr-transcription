@@ -325,3 +325,36 @@ def test_gemini_text_empty_reply_adds_no_text_note(text):
 
 def test_gemini_text_empty_reply_without_notes_list_returns_empty():
     assert from_gemini_text("", part()) == []
+
+
+# --- Task 8 fix round 1: vendors that return no timing ---------------------
+
+
+def test_normalize_gpt_transcribe_notes_that_the_vendor_returned_no_timestamps():
+    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+
+    c = CONTENDERS["gpt-transcribe"]
+    raws = [(part(0, 0.0, 600.0), {"text": "First chunk.", "languages": ["en"], "usage": {}}),
+            (part(1, 600.0, 1200.0), {"text": "Second chunk.", "languages": ["en"], "usage": {}})]
+    t = normalize(c, raws)
+    assert [s.start for s in t.segments] == [0.0, 600.0]
+    assert t.notes == [NO_TIMESTAMPS_NOTE]  # once per transcript, not once per part
+    assert "no timestamps" in NO_TIMESTAMPS_NOTE and "start" in NO_TIMESTAMPS_NOTE
+    assert "\u2014" not in NO_TIMESTAMPS_NOTE
+
+
+def test_normalize_timed_vendor_gets_no_timestamp_note():
+    c = CONTENDERS["whisper-1"]
+    raw = {"segments": [{"start": 1.0, "end": 2.0, "text": "Hello."}]}
+    assert normalize(c, [(part(), raw)]).notes == []
+
+
+def test_normalize_empty_gpt_transcribe_body_adds_no_note():
+    assert normalize(CONTENDERS["gpt-transcribe"], [(part(), {"text": "  "})]).notes == []
+
+
+def test_normalize_whisper_without_segments_also_notes_missing_timestamps():
+    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+
+    t = normalize(CONTENDERS["whisper-1"], [(part(), {"text": "Only text."})])
+    assert t.notes == [NO_TIMESTAMPS_NOTE]

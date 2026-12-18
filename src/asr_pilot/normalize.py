@@ -13,6 +13,11 @@ UNSTABLE_NOTE = (
     "across the whole recording."
 )
 
+NO_TIMESTAMPS_NOTE = (
+    "The vendor returned no timestamps, so each part of the recording is shown as one block "
+    "stamped with the start time of that part, not the time of any utterance."
+)
+
 
 def speaker_label(value) -> str | None:
     # Verified in the Task 8 smoke run: Deepgram ids are zero-based ints (0, 1, 2 seen), shown as id + 1;
@@ -33,7 +38,15 @@ def _single(text: str, part: Part) -> list[Segment]:
     return [Segment(part.start, part.end, None, text)] if text else []
 
 
-def from_openai_verbose(raw: dict, part: Part) -> list[Segment]:
+def _untimed(text: str, part: Part, notes: list[str] | None) -> list[Segment]:
+    """One block for the whole part because the vendor gave no timing; note it once per transcript."""
+    segs = _single(text, part)
+    if segs and notes is not None and NO_TIMESTAMPS_NOTE not in notes:
+        notes.append(NO_TIMESTAMPS_NOTE)
+    return segs
+
+
+def from_openai_verbose(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: whisper-1 segment times start near 0 within the clip, so they are
     # chunk-relative and part.start is added.
     segs = [
@@ -41,24 +54,25 @@ def from_openai_verbose(raw: dict, part: Part) -> list[Segment]:
         for s in raw.get("segments", [])
         if s.get("text", "").strip()
     ]
-    return segs or _single(raw.get("text", ""), part)
+    return segs or _untimed(raw.get("text", ""), part, notes)
 
 
-def from_openai_json(raw: dict, part: Part) -> list[Segment]:
-    return _single(raw.get("text", ""), part)
+def from_openai_json(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+    # Verified in the Task 8 smoke run: gpt-transcribe returns text, languages and usage only, no timing.
+    return _untimed(raw.get("text", ""), part, notes)
 
 
-def from_openai_diarized(raw: dict, part: Part) -> list[Segment]:
+def from_openai_diarized(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: times are chunk-relative and speakers are letters.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker")), s["text"].strip())
         for s in raw.get("segments", [])
         if s.get("text", "").strip()
     ]
-    return segs or _single(raw.get("text", ""), part)
+    return segs or _untimed(raw.get("text", ""), part, notes)
 
 
-def from_deepgram(raw: dict, part: Part) -> list[Segment]:
+def from_deepgram(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: utterance times are chunk-relative and speaker ids zero-based.
     # The last utterance end can overshoot the audio by about 2 s (301.99 against 300.06 in the smoke clip).
     results = raw.get("results", {})
@@ -71,25 +85,27 @@ def from_deepgram(raw: dict, part: Part) -> list[Segment]:
         return segs
     channels = results.get("channels", [])
     text = channels[0]["alternatives"][0].get("transcript", "") if channels else ""
-    return _single(text, part)
+    return _untimed(text, part, notes)
 
 
 def _cue_text(word: str) -> str:
     return word.strip().strip("()[]").strip()
 
 
-def from_openrouter_stt(raw: dict, part: Part) -> list[Segment]:
+def from_openrouter_stt(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # The OpenRouter STT reference (checked 2026-12-17) documents segments[] with speaker (int) and
     # speaker_label (str), and words[] with type word|audio_event. #ASSUME: ElevenLabs fills them like that
-    # and does not repeat audio_event text inside segment text. #VERIFY: not run yet, HTTP 402 (account
-    # balance); see docs/superpowers/notes/smoke-findings.md.
+    # and does not repeat audio_event text inside segment text. #ASSUME: ElevenLabs speaker ids are
+    # zero-based like the others, because speaker_label adds 1 to a bare int or digit string for
+    # speaker and speaker_label alike (a one-based id would show one too high). #VERIFY: not run yet,
+    # HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker", s.get("speaker_label"))), s["text"].strip())
         for s in raw.get("segments", [])
         if s.get("text", "").strip()
     ]
     if not segs:
-        segs = _single(raw.get("text", ""), part)
+        segs = _untimed(raw.get("text", ""), part, notes)
     for w in raw.get("words", []):
         if w.get("type") == "audio_event" and _cue_text(w.get("word", "")):
             segs.append(Segment(part.start + w["start"], part.start + w["end"], None, _cue_text(w["word"]), "cue"))
@@ -232,19 +248,13 @@ PARSERS = {
 }
 
 
-# Parsers that accept an optional notes list as a third argument.
-_NOTE_AWARE = {from_gemini_raw}
-
 
 def normalize(contender: Contender, parts_raws: list[tuple[Part, dict]]) -> Transcript:
     parser = PARSERS[contender.id]
     segments: list[Segment] = []
     notes: list[str] = []
     for part, raw in sorted(parts_raws, key=lambda pr: pr[0].index):
-        if parser in _NOTE_AWARE:
-            segments.extend(parser(raw, part, notes))
-        else:
-            segments.extend(parser(raw, part))
+        segments.extend(parser(raw, part, notes))
     segments.sort(key=lambda s: s.start)
     has_speakers = any(s.speaker for s in segments)
     if has_speakers and len(parts_raws) > 1:

@@ -72,6 +72,17 @@ No doc-guided retry was possible, so this is not counted as two failed attempts.
    127.0.0.1 for the Lighthouse call (axe still uses the file URL and works).
 3. `contenders.py`: prices for diarize and Scribe v2.
 
+Fix round 1 (review findings):
+
+4. `audit.py`: under WSL, Chrome writes `C:\Users\...\lighthouse.*` temp dirs (they can hold page text) into its
+   working directory, which had been the repo root. Lighthouse now runs from a throwaway temp directory, and
+   `.gitignore` ignores `lighthouse.*` and `**/lighthouse.*/` as a safety net. If one still appears in the repo
+   root, delete it; do not commit it.
+5. `normalize.py`: a contender whose vendor returns no timing (gpt-transcribe always; others only when their
+   segment lists are missing) now carries a Transcript note, shown on the page and in the report Notes cell.
+6. `audio.py`: a rerun of `prep` with the source file missing checks `original.mp3` against the sha256 recorded in
+   `prep.json` instead of failing.
+
 ## Observations, not fixed
 
 - Deepgram's last utterance ended 2 s after the end of the audio (301.99 s against 300.06 s). Cosmetic.
