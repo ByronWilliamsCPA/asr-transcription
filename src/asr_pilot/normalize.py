@@ -138,6 +138,12 @@ _SPEAKER = re.compile(r"^([^:\[\]]{1,40}):(?:\s+(.*))?$")
 _FENCE = re.compile(r"^\s*```[\w+-]*\s*$")
 
 
+def _looks_like_name(label: str) -> bool:
+    """A speaker label is at most 4 words, starts upper-case or a digit, and has no comma."""
+    label = label.strip()
+    return bool(label) and (label[0].isupper() or label[0].isdigit()) and "," not in label and len(label.split()) <= 4
+
+
 def _gemini_note(part: Part, what: str) -> str:
     return f"Part {part.index + 1}: {what}"
 
@@ -171,14 +177,23 @@ def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> l
             entries.extend([start, None, c.strip(), "cue", number] for c in _CUE.findall(rest))
             continue
         sp = _SPEAKER.match(rest)
-        if sp:
+        if sp and _looks_like_name(sp.group(1)):
             entries.append([start, sp.group(1).strip(), (sp.group(2) or "").strip(), "speech", number])
         else:
             entries.append([start, None, rest, "speech", number])
+    if notes is not None:
+        for e in entries:
+            if not e[2] and e[1]:
+                notes.append(_gemini_note(part, f"speaker label {e[1]!r} had no text and was dropped."))
     entries = [e for e in entries if e[2]]
     if not entries:
-        if notes is not None and preamble:
-            notes.append(_gemini_note(part, "timestamps could not be parsed; text kept as one untimed segment."))
+        if notes is not None:
+            what = (
+                "timestamps could not be parsed; text kept as one untimed segment."
+                if preamble
+                else "no transcript text returned."
+            )
+            notes.append(_gemini_note(part, what))
         return _single("\n".join(preamble), part)
     segs = []
     if preamble:
