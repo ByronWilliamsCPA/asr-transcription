@@ -1,6 +1,6 @@
 import pytest
 
-from asr_pilot.env import MissingKeyError, load_keys, parse_env_file, require_keys
+from asr_pilot.env import MissingKeyError, load_keys, parse_env_file, redact, require_keys
 
 
 def write_env(tmp_path, text):
@@ -50,3 +50,31 @@ def test_require_keys_names_missing_but_never_values():
         require_keys({"OPENAI_API_KEY": secret}, ["OPENAI_API_KEY", "DEEPGRAM_API_KEY"])
     assert "DEEPGRAM_API_KEY" in str(exc.value)
     assert secret not in str(exc.value)
+
+
+def test_values_are_stripped_of_whitespace_from_environment_and_file(tmp_path):
+    path = write_env(tmp_path, "DEEPGRAM_API_KEY='dg1 \t'\nOPENROUTER_API_KEY=\" or1\t\"\n")
+    keys = load_keys(environ={"OPENAI_API_KEY": "  oa1\n"}, env_file=path)
+    assert keys == {"OPENAI_API_KEY": "oa1", "DEEPGRAM_API_KEY": "dg1", "OPENROUTER_API_KEY": "or1"}
+
+
+def test_whitespace_only_value_counts_as_missing(tmp_path):
+    path = write_env(tmp_path, "OPENAI_API_KEY=\n")
+    assert load_keys(environ={"OPENAI_API_KEY": " \n"}, env_file=path) == {}
+
+
+def test_redact_covers_raw_repr_escaped_and_stripped_forms():
+    secret = "sk-test-FAKEKEY-0123456789\n"
+    message = (
+        "Illegal header value b'Bearer sk-test-FAKEKEY-0123456789\\n' and raw "
+        "sk-test-FAKEKEY-0123456789 and tab sk-test-FAKEKEY-0123456789\\t"
+    )
+    shown = redact(message, [secret])
+    assert "FAKEKEY" not in shown
+    assert shown.count("[redacted]") == 3
+
+
+def test_crlf_file_values_are_clean(tmp_path):
+    path = tmp_path / ".env"
+    path.write_bytes(b"OPENAI_API_KEY=abc\r\nDEEPGRAM_API_KEY=dg1\r\n")
+    assert load_keys(environ={}, env_file=path) == {"OPENAI_API_KEY": "abc", "DEEPGRAM_API_KEY": "dg1"}

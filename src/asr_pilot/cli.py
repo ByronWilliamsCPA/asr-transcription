@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -14,7 +15,7 @@ from .audio import load_parts, prepare
 from .audit import run_audit
 from .config import load_agenda, load_hints, load_terms
 from .contenders import CONTENDERS, KEY_FOR_VENDOR
-from .env import MissingKeyError, load_keys, require_keys
+from .env import MissingKeyError, load_keys, redact, require_keys
 from .normalize import normalize
 from .render import render_page
 from .report import build_report
@@ -51,19 +52,21 @@ def cmd_prep(args) -> int:
     return 0
 
 
-def _redact(text: str, secrets: list[str]) -> str:
-    for secret in secrets:
-        if secret:
-            text = text.replace(secret, "[redacted]")
-    return text
+ERROR_BODY_CHARS = 300
+STDERR_TAIL_CHARS = 400
+# Everything a single contender can raise that must not abort the other contenders.
+CONTENDER_ERRORS = (MissingKeyError, ApiError, httpx.HTTPError, OSError, ValueError, KeyError)
 
 
-def _describe_failure(exc: Exception, keys: dict[str, str]) -> str:
-    """One safe line for a failed contender: never the vendor body, never a key value.
+def _describe_failure(exc: Exception, keys: dict[str, str], show_body: bool = False) -> str:
+    """One safe line for a failed contender: never a key value, vendor body only on request.
 
-    #CRITICAL: ApiError.body is vendor text that can echo credentials or account details.
-    #VERIFY: tests/test_cli.py::test_run_failure_prints_status_only_never_body_or_key.
+    #CRITICAL: ApiError.body is vendor text that can echo credentials or account details; it is
+    printed only with --show-error-body, and only after key redaction.
+    #VERIFY: tests/test_cli.py::test_run_default_hides_error_body and
+    test_run_show_error_body_prints_redacted_truncated_body.
     """
+    secrets = list(keys.values())
     if isinstance(exc, ApiError):
         if exc.status_code in (401, 403):
             reason = "authentication or permission rejected"
@@ -75,8 +78,19 @@ def _describe_failure(exc: Exception, keys: dict[str, str]) -> str:
             reason = "request rejected"
         else:
             reason = "error or unusable response body"
-        return f"HTTP {exc.status_code} ({reason})"
-    return _redact(f"{type(exc).__name__}: {exc}", list(keys.values()))[:200]
+        line = f"HTTP {exc.status_code} ({reason})"
+        if show_body:
+            body = redact(exc.body, secrets)[:ERROR_BODY_CHARS]  # redact first so a key cannot straddle the cut
+            line += f" body: {' '.join(body.split())}"
+        return line
+    return redact(f"{type(exc).__name__}: {exc}", secrets)[:200]
+
+
+def _stderr_tail(exc: Exception) -> str:
+    stderr = getattr(exc, "stderr", None) or ""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    return stderr[-STDERR_TAIL_CHARS:]
 
 
 def cmd_run(args) -> int:
@@ -96,8 +110,8 @@ def cmd_run(args) -> int:
                 run_with_fallback(c, primary, chunks, keys[KEY_FOR_VENDOR[c.vendor]], hints,
                                   _run_dir(root, args.smoke) / cid, client, force=args.force)
                 print(f"{cid}: ok")
-            except (MissingKeyError, ApiError, httpx.HTTPError) as exc:
-                print(f"{cid}: FAILED {_describe_failure(exc, keys)}", file=sys.stderr)
+            except CONTENDER_ERRORS as exc:
+                print(f"{cid}: FAILED {_describe_failure(exc, keys, args.show_error_body)}", file=sys.stderr)
                 failed.append(cid)
     return 1 if failed else 0
 
@@ -105,36 +119,69 @@ def cmd_run(args) -> int:
 def cmd_build(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, args.smoke)
+    keys = load_keys()  # only to redact failure lines
     agenda = load_agenda(root / "config" / "agenda.json")
+    failed = []
     for cid in _select(args.contender):
         c, out = CONTENDERS[cid], run_dir / cid
         if not (out / "summary.json").exists():
             print(f"{cid}: no results, skipping")
             continue
-        mode = json.loads((out / "summary.json").read_text())["parts_mode"]
-        parts = load_parts(root / "audio", mode, args.smoke)
-        raws = [json.loads((out / "raw" / f"part-{p.index:03d}.json").read_text()) for p in parts]
-        transcript = normalize(c, list(zip(parts, raws)))
-        (out / "normalized.json").write_text(json.dumps(transcript.to_dict(), indent=2))
-        (out / "transcript.html").write_text(render_page(transcript, c.label, agenda, date.today().isoformat()))
+        try:
+            mode = json.loads((out / "summary.json").read_text())["parts_mode"]
+            parts = load_parts(root / "audio", mode, args.smoke)
+            raws = [json.loads((out / "raw" / f"part-{p.index:03d}.json").read_text()) for p in parts]
+            transcript = normalize(c, list(zip(parts, raws)))
+            (out / "normalized.json").write_text(json.dumps(transcript.to_dict(), indent=2))
+            (out / "transcript.html").write_text(render_page(transcript, c.label, agenda, date.today().isoformat()))
+        except CONTENDER_ERRORS as exc:
+            print(f"{cid}: FAILED {_describe_failure(exc, keys)}", file=sys.stderr)
+            failed.append(cid)
+            continue
         print(f"{cid}: built {len(transcript.segments)} segments")
-    return 0
+    return 1 if failed else 0
+
+
+AUDIT_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError,
+                RuntimeError, ValueError, KeyError)
 
 
 def cmd_audit(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, args.smoke)
+    keys = load_keys()  # only to redact failure lines
+    audited, failed = 0, []
     for cid in _select(args.contender):
         html = run_dir / cid / "transcript.html"
-        if html.exists():
+        if not html.exists():
+            print(f"{cid}: skipped: no transcript.html")
+            continue
+        try:
             run_audit(html, run_dir / cid / "audit", root)
-            print(f"{cid}: audited")
-    return 0
+        except AUDIT_ERRORS as exc:
+            print(f"{cid}: FAILED audit {_describe_failure(exc, keys)}", file=sys.stderr)
+            tail = redact(_stderr_tail(exc), list(keys.values()))
+            if tail:
+                print(f"{cid}: tool stderr (last {STDERR_TAIL_CHARS} chars): {tail}", file=sys.stderr)
+            failed.append(cid)
+            continue
+        audited += 1
+        print(f"{cid}: audited")
+    if not audited and not failed:
+        print("nothing was audited: no transcript.html found (run `build` first)", file=sys.stderr)
+        return 1
+    return 1 if failed else 0
 
 
 def cmd_report(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, args.smoke)
+    if not run_dir.is_dir():
+        print(f"no results directory at {run_dir}; run `run` and `build` first", file=sys.stderr)
+        return 1
+    if not any((run_dir / cid / "normalized.json").exists() for cid in CONTENDERS):
+        print(f"no contender results (normalized.json) under {run_dir}; run `build` first", file=sys.stderr)
+        return 1
     text = build_report(run_dir, load_terms(root / "scoring" / "spot_terms.txt"))
     (run_dir / "REPORT.md").write_text(text)
     print(f"wrote {run_dir / 'REPORT.md'}")
@@ -162,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--smoke", action="store_true", help="use the 5-minute clip and results/smoke")
         if name == "run":
             p.add_argument("--force", action="store_true", help="ignore cached raw responses")
+            p.add_argument("--show-error-body", action="store_true",
+                           help="also print the first 300 characters of a vendor error body, key-redacted")
         p.set_defaults(func=func)
 
     p = sub.add_parser("report")

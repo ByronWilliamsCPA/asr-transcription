@@ -34,7 +34,7 @@ def parse_env_file(path: Path, names: Iterable[str] = KEY_NAMES) -> dict[str, st
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        found[key] = value  # last duplicate wins
+        found[key] = value.strip()  # last duplicate wins; whitespace inside quotes is not part of a key
     return found
 
 
@@ -50,7 +50,9 @@ def load_keys(
     environ: Mapping[str, str] | None = None, env_file: Path | None = None
 ) -> dict[str, str]:
     environ = os.environ if environ is None else environ
-    keys = {name: environ[name] for name in KEY_NAMES if environ.get(name)}
+    # #ASSUME: a key never legitimately starts or ends with whitespace; a trailing newline from
+    # `export KEY="$(cat file)"` would otherwise reach an HTTP header. #VERIFY: tests/test_env.py.
+    keys = {name: environ[name].strip() for name in KEY_NAMES if environ.get(name, "").strip()}
     for candidate in _candidate_files(environ, env_file):
         missing = [name for name in KEY_NAMES if name not in keys]
         if not missing:
@@ -68,3 +70,20 @@ def require_keys(keys: Mapping[str, str], names: Iterable[str]) -> None:
     missing = [name for name in names if not keys.get(name)]
     if missing:
         raise MissingKeyError("Missing API keys: " + ", ".join(missing))
+
+
+def redact(text: str, secrets: Iterable[str]) -> str:
+    """Replace every form of each secret in text: raw, stripped, and repr()-escaped.
+
+    #CRITICAL: an exception message can hold a key only as its repr() form (a trailing newline
+    shows up as a backslash-n), which an exact-substring replace of the raw value would miss.
+    #VERIFY: tests/test_env.py::test_redact_covers_raw_repr_escaped_and_stripped_forms.
+    """
+    forms: set[str] = set()
+    for secret in secrets:
+        for variant in (secret, secret.strip()):
+            forms.add(variant)
+            forms.add(repr(variant)[1:-1])
+    for form in sorted((f for f in forms if f), key=len, reverse=True):  # longest first
+        text = text.replace(form, "[redacted]")
+    return text
