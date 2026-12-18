@@ -46,9 +46,11 @@ def _check(response: httpx.Response) -> dict:
         raise ApiError(response.status_code, f"non-JSON response body: {response.text[:200]}") from None
     if not isinstance(body, dict):
         raise ApiError(response.status_code, f"response body is not a JSON object: {response.text[:200]}")
-    # #ASSUME: a failed generation can arrive as HTTP 200 with a top-level "error" object or a
-    # Responses API "status" of failed/incomplete; successful bodies carry neither.
-    # #VERIFY: Task 8 smoke test (check a real success body for stray "error"/"status" fields).
+    # A failed generation can arrive as HTTP 200 with a top-level "error" object or a Responses API
+    # "status" of failed/incomplete. Real OpenAI and Deepgram success bodies carry neither (Task 8
+    # smoke run). #ASSUME: OpenRouter success bodies carry neither either.
+    # #VERIFY: re-check once the OpenRouter contenders can run (blocked on account credit, see
+    # docs/superpowers/notes/smoke-findings.md).
     if isinstance(body.get("error"), dict) or body.get("status") in {"failed", "incomplete"}:
         raise ApiError(response.status_code, f"error-shaped response body: {response.text[:400]}")
     return body
@@ -59,8 +61,8 @@ def _b64(part: Part) -> str:
 
 
 def openai_form(c: Contender, hints: list[str]) -> dict:
-    # #ASSUME: array form fields use the "name[]" convention (keywords[]), as
-    # timestamp_granularities[] does. #VERIFY: Task 8 smoke test (a 400 names the field).
+    # Verified in the Task 8 smoke run: OpenAI accepts "keywords[]" and "timestamp_granularities[]".
+    # gpt-transcribe supports response_format "json" only, so it returns text without timestamps.
     data: dict = {"model": c.model}
     if c.model == "whisper-1":
         data.update({"response_format": "verbose_json", "timestamp_granularities[]": "segment", "language": "en"})
@@ -71,8 +73,7 @@ def openai_form(c: Contender, hints: list[str]) -> dict:
         if hints:
             data["keywords[]"] = hints
     elif c.model == "gpt-4o-transcribe-diarize":
-        # #ASSUME: diarized_json plus chunking_strategy=auto are accepted for this model.
-        # #VERIFY: Task 8 smoke test.
+        # Verified in the Task 8 smoke run: diarized_json plus chunking_strategy=auto is accepted.
         data.update({"response_format": "diarized_json", "chunking_strategy": "auto"})
     else:
         raise ValueError(f"unknown OpenAI model {c.model}")
@@ -91,8 +92,7 @@ def call_openai(client: httpx.Client, key: str, c: Contender, part: Part, hints:
 
 
 def deepgram_params(hints: list[str]) -> list[tuple[str, str]]:
-    # #ASSUME: Nova-3 takes repeated "keyterm" query params and the flags below as written.
-    # #VERIFY: Task 8 smoke test (a 400 names the offending parameter).
+    # Verified in the Task 8 smoke run: Nova-3 accepts repeated "keyterm" params and these flags.
     params = [("model", "nova-3"), ("smart_format", "true"), ("punctuate", "true"), ("diarize", "true"),
               ("utterances", "true"), ("paragraphs", "true"), ("language", "en")]
     return params + [("keyterm", h) for h in hints]
@@ -109,9 +109,11 @@ def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hint
 
 
 def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
-    # #ASSUME: JSON field names input_audio{data,format}, diarize, keyterms, timestamp_granularities
-    # per the OpenRouter API reference. The STT guide shows a conflicting "diarization" object.
-    # #VERIFY: Task 8 smoke test; a 400 names the offending field.
+    # The OpenRouter API reference (checked 2026-12-17) confirms these JSON field names:
+    # input_audio{data,format}, diarize (needs verbose_json), keyterms, timestamp_granularities.
+    # There is no "diarization" field in the reference schema.
+    # #ASSUME: a live request with these fields is accepted. #VERIFY: not run yet, every OpenRouter
+    # call returned HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
     body: dict = {
         "model": c.model,
         "language": "en",
@@ -127,8 +129,9 @@ def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part
 
 
 def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
-    # #ASSUME: Responses API accepts input_text plus input_audio{data,format} items for Gemini.
-    # #VERIFY: Task 8 smoke test.
+    # The OpenRouter audio docs (checked 2026-12-17) show type "input_audio" with input_audio{data,format}
+    # for the Responses API, "mp3" for MP3. #ASSUME: Gemini accepts it with an input_text item.
+    # #VERIFY: not run yet, HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
     prompt = GEMINI_PROMPT.replace("{HINTS}", ", ".join(hints) if hints else "none")
     body = {
         "model": c.model,

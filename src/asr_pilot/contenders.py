@@ -25,10 +25,10 @@ class Contender:
 _ALL = [
     Contender("whisper-1", "OpenAI whisper-1", "openai", "openai_transcriptions", "whisper-1", "chunks", 0.006),
     Contender("gpt-transcribe", "OpenAI gpt-transcribe", "openai", "openai_transcriptions", "gpt-transcribe", "chunks", 0.0045),
-    Contender("gpt-4o-transcribe-diarize", "OpenAI gpt-4o-transcribe-diarize", "openai", "openai_transcriptions", "gpt-4o-transcribe-diarize", "chunks", None),
+    Contender("gpt-4o-transcribe-diarize", "OpenAI gpt-4o-transcribe-diarize", "openai", "openai_transcriptions", "gpt-4o-transcribe-diarize", "chunks", 0.006),
     Contender("deepgram-nova-3", "Deepgram Nova-3", "deepgram", "deepgram_listen", "nova-3", "whole", 0.0056),
     Contender("gemini-3-5-flash", "Google Gemini 3.5 Flash (via OpenRouter)", "openrouter", "openrouter_responses", "google/gemini-3.5-flash", "chunks", None),
-    Contender("elevenlabs-scribe-v2", "ElevenLabs Scribe v2 (via OpenRouter)", "openrouter", "openrouter_stt", "elevenlabs/scribe-v2", "chunks", None),
+    Contender("elevenlabs-scribe-v2", "ElevenLabs Scribe v2 (via OpenRouter)", "openrouter", "openrouter_stt", "elevenlabs/scribe-v2", "chunks", 0.0037),
 ]
 
 CONTENDERS: dict[str, Contender] = {c.id: c for c in _ALL}

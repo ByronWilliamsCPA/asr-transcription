@@ -53,3 +53,20 @@ def test_load_agenda_sorted_and_missing_file_is_empty(tmp_path):
 
 def test_load_terms_missing_file_is_empty(tmp_path):
     assert load_terms(tmp_path / "nope.txt") == []
+
+
+def test_contender_prices_match_the_vendor_pages_checked_on_2026_12_17():
+    # OpenAI pricing page: whisper-1 0.006, gpt-transcribe 0.0045, gpt-4o-transcribe-diarize 0.006 per minute.
+    # Deepgram: Nova-3 0.0043 plus keyterm prompting 0.0013. OpenRouter listing: scribe-v2 0.0000611 per second.
+    # Gemini is billed per token, so only the reported cost applies.
+    from asr_pilot.contenders import CONTENDERS
+
+    prices = {c.id: c.price_per_min for c in CONTENDERS.values()}
+    assert prices == {
+        "whisper-1": 0.006,
+        "gpt-transcribe": 0.0045,
+        "gpt-4o-transcribe-diarize": 0.006,
+        "deepgram-nova-3": 0.0056,
+        "gemini-3-5-flash": None,
+        "elevenlabs-scribe-v2": 0.0037,
+    }

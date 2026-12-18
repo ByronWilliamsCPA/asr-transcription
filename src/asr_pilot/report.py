@@ -9,8 +9,8 @@ from .contenders import CONTENDERS
 from .render import fmt_clock
 from .schema import Transcript
 
-# #ASSUME: the recording is long enough (about two hours) for these windows; a shorter one just
-# shows "(no text in this window)". #VERIFY: Task 8 full run (check the three excerpt windows).
+# The recording is 7224 s (prep.json), so all three windows end inside it (the last at 6720 s). A
+# shorter recording would just show "(no text in this window)".
 EXCERPT_STARTS = (0.0, 3600.0, 6600.0)  # opening, middle, near the end
 EXCERPT_SECONDS = 120.0
 
