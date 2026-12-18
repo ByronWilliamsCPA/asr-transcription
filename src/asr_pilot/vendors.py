@@ -99,10 +99,9 @@ def deepgram_params(hints: list[str]) -> list[tuple[str, str]]:
 
 
 def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
-    # #ASSUME: Deepgram accepts the whole 7224 s file (about 42 MB) in one request and answers before a
-    # gateway timeout; only the 300 s smoke clip has run. #VERIFY: the whole-file request size and a
-    # possible HTTP 504 at full length are untested; the chunk fallback in runner.py exists, so check
-    # summary.json "fallback" during the Task 9 full run.
+    # Verified in the Task 9 full run (2026-12-17): the whole 7224 s file (43.3 MB) was accepted in one
+    # request and answered in 17 s with no 504, so summary.json shows fallback false. The chunk fallback in
+    # runner.py stays as a safety net for other files.
     response = client.post(
         DEEPGRAM_URL,
         params=deepgram_params(hints),

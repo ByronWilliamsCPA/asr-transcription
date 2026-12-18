@@ -1,0 +1,30 @@
+# Held-out spot-check terms for the 2026-10-21 Oregon Investment Council regular meeting.
+# None of these appear in config/keyterms.txt (checked case-insensitively), so they test
+# vendor recognition without keyword boosting.
+# Source: OIC Meeting Minutes, October 21, 2026 (and the agenda in the public book, same meeting).
+#   https://www.oregon.gov/treasury/invested-for-oregon/Documents/Invested-for-OR-47OIC-Agenda-and-Minutes/Minutes/2026/OIC-Meeting-Minutes-10.21.26.pdf
+#   https://www.oregon.gov/treasury/invested-for-oregon/Documents/Invested-for-OR-47OIC-Agenda-and-Minutes/2026/10.21.26-OIC-Public-Book.pdf
+# Names and fund titles are copied as spelled in the minutes. One term per line.
+Alline Akintore
+Pia Wilson-Body
+Elmer Huh
+Kevin Olineck
+Elizabeth Steiner
+Rex Kim
+Tim Kane
+Ryan Lobdell
+Scott Wickizer
+Louise Howard
+Jamie McCreary
+Stephen Kennedy
+Justin Deierling
+Raneen Jalajel
+Brandon Patterson
+Albourne
+Aon
+SAIF
+Diversifying Strategies
+Brookfield Infrastructure Fund VI
+Notable Capital X
+ARGA Emerging Markets
+FFL Capital Partners VI
