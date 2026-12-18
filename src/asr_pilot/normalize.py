@@ -15,7 +15,8 @@ UNSTABLE_NOTE = (
 
 
 def speaker_label(value) -> str | None:
-    # #ASSUME: vendor speaker ids are zero-based (shown as id + 1). #VERIFY: Task 8 smoke test.
+    # Verified in the Task 8 smoke run: Deepgram ids are zero-based ints (0, 1, 2 seen), shown as id + 1;
+    # gpt-4o-transcribe-diarize uses letters (A to D seen), shown as "Speaker A".
     if value is None or value == "":
         return None
     if isinstance(value, int):
@@ -33,7 +34,8 @@ def _single(text: str, part: Part) -> list[Segment]:
 
 
 def from_openai_verbose(raw: dict, part: Part) -> list[Segment]:
-    # #ASSUME: segment start/end are relative to the chunk, so part.start is added. #VERIFY: Task 8 smoke test.
+    # Verified in the Task 8 smoke run: whisper-1 segment times start near 0 within the clip, so they are
+    # chunk-relative and part.start is added.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], None, s["text"].strip())
         for s in raw.get("segments", [])
@@ -47,7 +49,7 @@ def from_openai_json(raw: dict, part: Part) -> list[Segment]:
 
 
 def from_openai_diarized(raw: dict, part: Part) -> list[Segment]:
-    # #ASSUME: times are chunk-relative and diarized speakers arrive as letters. #VERIFY: Task 8 smoke test.
+    # Verified in the Task 8 smoke run: times are chunk-relative and speakers are letters.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker")), s["text"].strip())
         for s in raw.get("segments", [])
@@ -57,7 +59,8 @@ def from_openai_diarized(raw: dict, part: Part) -> list[Segment]:
 
 
 def from_deepgram(raw: dict, part: Part) -> list[Segment]:
-    # #ASSUME: utterance times are chunk-relative and speaker ids zero-based. #VERIFY: Task 8 smoke test.
+    # Verified in the Task 8 smoke run: utterance times are chunk-relative and speaker ids zero-based.
+    # The last utterance end can overshoot the audio by about 2 s (301.99 against 300.06 in the smoke clip).
     results = raw.get("results", {})
     segs = [
         Segment(part.start + u["start"], part.start + u["end"], speaker_label(u.get("speaker")), u["transcript"].strip())
@@ -76,7 +79,10 @@ def _cue_text(word: str) -> str:
 
 
 def from_openrouter_stt(raw: dict, part: Part) -> list[Segment]:
-    # #ASSUME: STT returns segments with a speaker key, and words[type=audio_event] for sounds. #VERIFY: Task 8 smoke test.
+    # The OpenRouter STT reference (checked 2026-12-17) documents segments[] with speaker (int) and
+    # speaker_label (str), and words[] with type word|audio_event. #ASSUME: ElevenLabs fills them like that
+    # and does not repeat audio_event text inside segment text. #VERIFY: not run yet, HTTP 402 (account
+    # balance); see docs/superpowers/notes/smoke-findings.md.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker", s.get("speaker_label"))), s["text"].strip())
         for s in raw.get("segments", [])
@@ -96,7 +102,8 @@ def extract_response_text(raw: dict) -> str:
     Raises ValueError (naming the status or error message, never a key or header)
     when the reply is an error body, is not completed, or has no output.
     """
-    # #ASSUME: reply shape output[].content[] with type "output_text". #VERIFY: Task 8 smoke test.
+    # #ASSUME: reply shape output[].content[] with type "output_text". #VERIFY: not run yet, HTTP 402
+    # (account balance); see docs/superpowers/notes/smoke-findings.md.
     error = raw.get("error")
     if error:
         message = error.get("message") if isinstance(error, dict) else error
@@ -155,7 +162,8 @@ def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> l
     text before the first timestamp is kept as untimed text at part start. Either
     case appends an explanatory note to `notes` when a list is given.
     """
-    # #ASSUME: [MM:SS] stamps are relative to the chunk, so part.start is added. #VERIFY: Task 8 smoke test.
+    # #ASSUME: [MM:SS] stamps are relative to the chunk, so part.start is added. #VERIFY: not run yet,
+    # HTTP 402 (account balance); spot-check the first minute against the clip when Gemini can run.
     lines = [ln for ln in text.splitlines() if not _FENCE.match(ln)]
     preamble: list[str] = []
     entries: list[list] = []  # [start_seconds, speaker, text, kind, line_number]
@@ -203,7 +211,7 @@ def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> l
         segs.append(Segment(part.start, min(max(first, part.start), max(part.end, part.start)),
                             None, "\n".join(preamble)))
     for i, (start, speaker, body, kind, number) in enumerate(entries):
-        # #ASSUME: the last segment ends at part.end (the model gives no end time). #VERIFY: Task 8 smoke test.
+        # The last segment ends at part.end because the model gives no end time (by design, not a guess).
         following = [e[0] for e in entries[i + 1:] if e[4] != number]
         end = following[0] if following else part.end
         segs.append(Segment(start, min(max(end, start), max(part.end, start)), speaker, body, kind))

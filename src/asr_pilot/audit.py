@@ -16,8 +16,7 @@ from pathlib import Path
 
 from .env import KEY_NAMES
 
-# #ASSUME: one Lighthouse or axe run on a local file finishes well inside five minutes.
-# #VERIFY: Task 8 smoke test (time `asr-pilot audit` on the smoke page; raise if it nears this).
+# Verified in the Task 8 smoke run: Lighthouse plus axe takes about 6 s per page, far inside five minutes.
 AUDIT_TIMEOUT_SECONDS = 300
 RESULT_FILES = ("audit_summary.json", "lighthouse.json", "axe.json")
 
@@ -48,9 +47,8 @@ def serve_page(html_path: Path) -> Iterator[str]:
 
 
 def summarize_lighthouse(lh: dict) -> dict:
-    # #ASSUME: Lighthouse JSON has categories.accessibility.score (0 to 1) and audits.<id>.score,
-    # where 0 means failed and None means not applicable or informative. #VERIFY: Task 8 smoke test
-    # (run `asr-pilot audit` on the smoke page and compare lighthouse.json with this summary).
+    # Verified in the Task 8 smoke run: Lighthouse JSON has categories.accessibility.score (0 to 1) and
+    # audits.<id>.score, where 0 means failed and None means not applicable or informative.
     score = lh["categories"]["accessibility"]["score"]
     failed = sorted(aid for aid, audit in lh.get("audits", {}).items() if audit.get("score") == 0)
     return {"score": round((score or 0) * 100), "failed": failed}
@@ -70,8 +68,7 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
     # would show as current.
     for name in RESULT_FILES:
         (out_dir / name).unlink(missing_ok=True)
-    # #ASSUME: Chrome is on PATH as google-chrome or chromium, and runs as a non-root user with
-    # --no-sandbox. #VERIFY: Task 8 smoke test (`which google-chrome chromium` before `asr-pilot audit`).
+    # Verified in the Task 8 smoke run: google-chrome 150 on PATH runs as a non-root user with --no-sandbox.
     chrome = shutil.which("google-chrome") or shutil.which("chromium")
     if not chrome:
         raise RuntimeError("No Chrome or Chromium found on PATH")
