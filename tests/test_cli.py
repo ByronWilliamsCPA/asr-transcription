@@ -394,3 +394,180 @@ def test_shape_command_prints_keys_and_types_only(tmp_path, capsys):
     out = capsys.readouterr().out
     assert json.loads(out) == {"text": "str", "segments": [{"start": "float"}]}
     assert "secret words" not in out
+
+
+# ---- fix round 2 ------------------------------------------------------------------------
+
+def _broken_whisper(tmp_path):
+    broken = tmp_path / "results" / "full" / "whisper-1"
+    (broken / "raw").mkdir(parents=True)
+    (broken / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
+    for i in (0, 1):
+        (broken / "raw" / f"part-{i:03d}.json").write_text(json.dumps({"segments": []}))
+    return broken
+
+
+def _normalize_failing_for_whisper(monkeypatch, exc):
+    real = cli.normalize
+
+    def fake(c, pairs):
+        if c.id == "whisper-1":
+            raise exc
+        return real(c, pairs)
+
+    monkeypatch.setattr(cli, "normalize", fake)
+
+
+@pytest.mark.parametrize("exc", [
+    TypeError("'<' not supported between instances of 'NoneType' and 'float'"),
+    AttributeError("'NoneType' object has no attribute 'get'"),
+    IndexError("list index out of range"),
+], ids=lambda e: type(e).__name__)
+def test_build_all_continues_after_unexpected_exception_from_normalize(tmp_path, monkeypatch, capsys, exc):
+    _make_audio(tmp_path)
+    _broken_whisper(tmp_path)
+    good = _good_gemini(tmp_path)
+    _normalize_failing_for_whisper(monkeypatch, exc)
+
+    assert main(["--root", str(tmp_path), "build", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert f"whisper-1: FAILED {type(exc).__name__}: {exc}" in captured.err
+    assert "Traceback" not in captured.err
+    assert "gemini-3-5-flash: built 2 segments" in captured.out
+    assert (good / "normalized.json").exists()
+
+
+@pytest.mark.parametrize("exc", [
+    TypeError("None is not subscriptable"),
+    AttributeError("'NoneType' object has no attribute 'strip'"),
+], ids=lambda e: type(e).__name__)
+def test_run_all_continues_after_unexpected_exception(tmp_path, monkeypatch, capsys, exc):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(cli, "CONTENDERS", {k: cli.CONTENDERS[k] for k in ("whisper-1", "gpt-transcribe")})
+    _mock_client(monkeypatch, lambda request: httpx.Response(200, json={}))
+    seen = []
+
+    def fake_run(c, primary, chunks, key, hints, out_dir, client, force=False):
+        seen.append(c.id)
+        if c.id == "whisper-1":
+            raise exc
+
+    monkeypatch.setattr(cli, "run_with_fallback", fake_run)
+
+    assert main(["--root", str(tmp_path), "run", "all", "--smoke"]) == 1
+
+    captured = capsys.readouterr()
+    assert seen == ["whisper-1", "gpt-transcribe"]
+    assert f"whisper-1: FAILED {type(exc).__name__}" in captured.err
+    assert "gpt-transcribe: ok" in captured.out and "Traceback" not in captured.err
+
+
+def test_debug_flag_prints_redacted_traceback_for_unexpected_exception(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    _broken_whisper(tmp_path)
+    _normalize_failing_for_whisper(monkeypatch, TypeError(f"bad value near {FAKE_KEY}"))
+
+    assert main(["--root", str(tmp_path), "--debug", "build", "whisper-1"]) == 1
+
+    err = capsys.readouterr().err
+    assert "whisper-1: FAILED TypeError" in err
+    assert "Traceback (most recent call last)" in err and "fake" in err
+    assert FAKE_KEY not in err and "[redacted]" in err
+
+
+def test_debug_flag_prints_redacted_traceback_for_run(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+
+    def fake_run(*args, **kwargs):
+        raise AttributeError(f"oops {FAKE_KEY}")
+
+    monkeypatch.setattr(cli, "run_with_fallback", fake_run)
+
+    assert main(["--root", str(tmp_path), "--debug", "run", "whisper-1", "--smoke"]) == 1
+
+    err = capsys.readouterr().err
+    assert "Traceback (most recent call last)" in err and "AttributeError" in err
+    assert FAKE_KEY not in err
+
+
+def test_audit_redacts_stderr_tail_before_cutting_a_key_that_straddles_the_cut(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    _html(tmp_path, "whisper-1")
+    # The last 400 characters would start 10 characters into the key if cut before redaction.
+    stderr = FAKE_KEY + "y" * (cli.STDERR_TAIL_CHARS - 10)
+
+    def fake_audit(html, out, root):
+        raise subprocess.CalledProcessError(1, ["lighthouse"], "", stderr)
+
+    monkeypatch.setattr(cli, "run_audit", fake_audit)
+
+    assert main(["--root", str(tmp_path), "audit", "whisper-1"]) == 1
+
+    err = capsys.readouterr().err
+    assert "tool stderr" in err
+    assert FAKE_KEY[-10:] not in err and FAKE_KEY[:5] not in err
+
+
+@pytest.mark.parametrize("exc", [
+    PermissionError(13, "Permission denied", "/x/node_modules/.bin/lighthouse"),
+    OSError(8, "Exec format error", "/x/node_modules/.bin/lighthouse"),
+], ids=lambda e: type(e).__name__)
+def test_audit_all_continues_after_permission_or_os_error(tmp_path, monkeypatch, capsys, exc):
+    for cid in ("whisper-1", "gpt-transcribe"):
+        _html(tmp_path, cid)
+    audited = []
+
+    def fake_audit(html, out, root):
+        if html.parent.name == "whisper-1":
+            raise exc
+        audited.append(html.parent.name)
+
+    monkeypatch.setattr(cli, "run_audit", fake_audit)
+
+    assert main(["--root", str(tmp_path), "audit", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert audited == ["gpt-transcribe"]
+    assert f"whisper-1: FAILED audit {type(exc).__name__}" in captured.err
+
+
+@pytest.mark.parametrize("command", ["build", "audit"])
+def test_build_and_audit_survive_an_unreadable_env_file(tmp_path, monkeypatch, capsys, command):
+    bad = tmp_path / "bad.env"
+    bad.write_bytes(b"OPENAI_API_KEY=\xff\xfe\xfa\n")  # not UTF-8
+    monkeypatch.setenv("ASR_PILOT_ENV_FILE", str(bad))
+    monkeypatch.setenv("DEEPGRAM_API_KEY", FAKE_KEY)  # still redacted: env keys remain the fallback
+    _make_audio(tmp_path)
+    _good_gemini(tmp_path)
+    _html(tmp_path, "whisper-1")
+    monkeypatch.setattr(cli, "run_audit",
+                        lambda html, out, root: (_ for _ in ()).throw(RuntimeError(f"no chrome {FAKE_KEY}")))
+
+    code = main(["--root", str(tmp_path), command, "all"])
+
+    shown = capsys.readouterr()
+    assert code == (1 if command == "audit" else 0)
+    if command == "audit":
+        assert "RuntimeError" in shown.err and FAKE_KEY not in shown.err + shown.out
+
+
+def test_build_removes_stale_audit_results_for_that_contender(tmp_path):
+    _make_audio(tmp_path)
+    good = _good_gemini(tmp_path)
+    other = tmp_path / "results" / "full" / "whisper-1" / "audit"
+    other.mkdir(parents=True)
+    (other / "audit_summary.json").write_text("{}")
+    audit_dir = good / "audit"
+    audit_dir.mkdir()
+    for name in ("audit_summary.json", "lighthouse.json", "axe.json"):
+        (audit_dir / name).write_text("{}")
+    (audit_dir / "keepme.txt").write_text("x")
+
+    assert main(["--root", str(tmp_path), "build", "gemini-3-5-flash"]) == 0
+
+    assert [p.name for p in audit_dir.iterdir()] == ["keepme.txt"]
+    assert (other / "audit_summary.json").exists()  # another contender is untouched
