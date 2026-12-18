@@ -1,0 +1,136 @@
+import base64
+import json
+
+import httpx
+import pytest
+
+from asr_pilot.audio import Part
+from asr_pilot.contenders import CONTENDERS
+from asr_pilot.vendors import (
+    ApiError,
+    call_deepgram,
+    call_openai,
+    call_openrouter_responses,
+    call_openrouter_stt,
+    with_retries,
+)
+
+
+def client_for(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.fixture
+def part(tmp_path):
+    audio = tmp_path / "a.mp3"
+    audio.write_bytes(b"ID3fake")
+    return Part(0, 0.0, 10.0, audio)
+
+
+def capture(seen, response):
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = request.url
+        seen["headers"] = request.headers
+        seen["body"] = request.read()
+        return response
+    return handler
+
+
+def test_openai_whisper_request(part):
+    seen = {}
+    raw = call_openai(client_for(capture(seen, httpx.Response(200, json={"text": "x"}))),
+                      "sk-test", CONTENDERS["whisper-1"], part, ["OPERF"])
+    assert str(seen["url"]) == "https://api.openai.com/v1/audio/transcriptions"
+    assert seen["headers"]["authorization"] == "Bearer sk-test"
+    assert seen["headers"]["content-type"].startswith("multipart/form-data")
+    for needle in (b'name="model"', b"whisper-1", b"timestamp_granularities[]", b"verbose_json", b"OPERF"):
+        assert needle in seen["body"]
+    assert raw == {"text": "x"}
+
+
+def test_openai_gpt_transcribe_sends_keywords(part):
+    seen = {}
+    call_openai(client_for(capture(seen, httpx.Response(200, json={"text": "x"}))),
+                "sk-test", CONTENDERS["gpt-transcribe"], part, ["OPERF", "private equity"])
+    assert b'name="keywords[]"' in seen["body"] and b"private equity" in seen["body"]
+
+
+def test_openai_diarize_requests_diarized_json_and_auto_chunking(part):
+    seen = {}
+    call_openai(client_for(capture(seen, httpx.Response(200, json={"segments": []}))),
+                "sk-test", CONTENDERS["gpt-4o-transcribe-diarize"], part, ["OPERF"])
+    assert b"diarized_json" in seen["body"] and b"chunking_strategy" in seen["body"]
+    assert b"OPERF" not in seen["body"]  # the diarize model takes no prompt or keywords
+
+
+def test_deepgram_request(part):
+    seen = {}
+    call_deepgram(client_for(capture(seen, httpx.Response(200, json={"results": {}}))),
+                  "dg-test", CONTENDERS["deepgram-nova-3"], part, ["private equity", "OPERF"])
+    url = seen["url"]
+    assert url.host == "api.deepgram.com" and url.path == "/v1/listen"
+    assert url.params["model"] == "nova-3" and url.params["diarize"] == "true"
+    assert url.params["utterances"] == "true" and url.params["paragraphs"] == "true"
+    assert url.params.get_list("keyterm") == ["private equity", "OPERF"]
+    assert seen["headers"]["authorization"] == "Token dg-test"
+    assert seen["headers"]["content-type"] == "audio/mpeg"
+    assert seen["body"] == b"ID3fake"
+
+
+def test_openrouter_stt_request(part):
+    seen = {}
+    call_openrouter_stt(client_for(capture(seen, httpx.Response(200, json={"text": "x"}))),
+                        "or-test", CONTENDERS["elevenlabs-scribe-v2"], part, ["OPERF"])
+    body = json.loads(seen["body"])
+    assert str(seen["url"]) == "https://openrouter.ai/api/v1/audio/transcriptions"
+    assert seen["headers"]["authorization"] == "Bearer or-test"
+    assert body["model"] == "elevenlabs/scribe-v2" and body["diarize"] is True
+    assert body["response_format"] == "verbose_json" and body["keyterms"] == ["OPERF"]
+    assert body["input_audio"]["format"] == "mp3"
+    assert base64.b64decode(body["input_audio"]["data"]) == b"ID3fake"
+
+
+def test_openrouter_responses_request(part):
+    seen = {}
+    call_openrouter_responses(client_for(capture(seen, httpx.Response(200, json={"output": []}))),
+                              "or-test", CONTENDERS["gemini-3-5-flash"], part, ["OPERF"])
+    body = json.loads(seen["body"])
+    assert str(seen["url"]) == "https://openrouter.ai/api/v1/responses"
+    assert body["model"] == "google/gemini-3.5-flash"
+    content = body["input"][0]["content"]
+    assert [item["type"] for item in content] == ["input_text", "input_audio"]
+    assert "OPERF" in content[0]["text"]
+    assert content[1]["input_audio"]["format"] == "mp3"
+
+
+def test_http_errors_raise_api_error(part):
+    with pytest.raises(ApiError) as exc:
+        call_openai(client_for(lambda r: httpx.Response(400, text="bad request")),
+                    "sk-test", CONTENDERS["whisper-1"], part, [])
+    assert exc.value.status_code == 400 and "bad request" in exc.value.body
+
+
+def test_with_retries_retries_503_then_succeeds():
+    calls, sleeps = [], []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise ApiError(503, "busy")
+        return {"ok": True}
+
+    assert with_retries(flaky, sleep=sleeps.append) == {"ok": True}
+    assert sleeps == [2, 8]
+
+
+def test_with_retries_does_not_retry_400_or_504():
+    for status in (400, 504):
+        calls = []
+
+        def fail(status=status):
+            calls.append(1)
+            raise ApiError(status, "no")
+
+        with pytest.raises(ApiError):
+            with_retries(fail, sleep=lambda s: None)
+        assert len(calls) == 1

@@ -1,0 +1,157 @@
+"""HTTP calls to each transcription API. One function per API shape."""
+
+from __future__ import annotations
+
+import base64
+import time
+from collections.abc import Callable
+
+import httpx
+
+from .audio import Part
+from .contenders import Contender
+
+OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions"
+DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
+OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
+OPENROUTER_RESPONSES_URL = "https://openrouter.ai/api/v1/responses"
+TIMEOUT = httpx.Timeout(1500.0, connect=30.0)
+RETRYABLE = {429, 500, 502, 503}
+
+GEMINI_PROMPT = """You are producing an accessible, verbatim transcript of a public meeting recording.
+Rules:
+- Transcribe every spoken word faithfully. Do not summarize or paraphrase.
+- Start every speaker turn on a new line as: [MM:SS] Speaker Name: text
+- Use the speaker's real name or role (for example "Chair Smith") when it is said aloud; otherwise use "Speaker 1", "Speaker 2" and keep the numbering consistent.
+- MM:SS is the time from the start of THIS audio clip.
+- Put significant non-speech sounds on their own line as: [MM:SS] [applause] (also laughter, gavel, silence, inaudible).
+- Output only the transcript lines and nothing else.
+Names and terms that may appear: {HINTS}"""
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status_code: int, body: str):
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
+        self.body = body
+
+
+def _check(response: httpx.Response) -> dict:
+    if response.status_code >= 400:
+        raise ApiError(response.status_code, response.text[:500])
+    return response.json()
+
+
+def _b64(part: Part) -> str:
+    return base64.b64encode(part.path.read_bytes()).decode()
+
+
+def openai_form(c: Contender, hints: list[str]) -> dict:
+    # #ASSUME: array form fields use the "name[]" convention (keywords[]), as
+    # timestamp_granularities[] does. #VERIFY: Task 8 smoke test (a 400 names the field).
+    data: dict = {"model": c.model}
+    if c.model == "whisper-1":
+        data.update({"response_format": "verbose_json", "timestamp_granularities[]": "segment", "language": "en"})
+        if hints:
+            data["prompt"] = "Names and terms: " + ", ".join(hints) + "."
+    elif c.model == "gpt-transcribe":
+        data["response_format"] = "json"
+        if hints:
+            data["keywords[]"] = hints
+    elif c.model == "gpt-4o-transcribe-diarize":
+        # #ASSUME: diarized_json plus chunking_strategy=auto are accepted for this model.
+        # #VERIFY: Task 8 smoke test.
+        data.update({"response_format": "diarized_json", "chunking_strategy": "auto"})
+    else:
+        raise ValueError(f"unknown OpenAI model {c.model}")
+    return data
+
+
+def call_openai(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+    with part.path.open("rb") as fh:
+        response = client.post(
+            OPENAI_URL,
+            headers={"Authorization": f"Bearer {key}"},
+            data=openai_form(c, hints),
+            files={"file": (part.path.name, fh, "audio/mpeg")},
+        )
+    return _check(response)
+
+
+def deepgram_params(hints: list[str]) -> list[tuple[str, str]]:
+    # #ASSUME: Nova-3 takes repeated "keyterm" query params and the flags below as written.
+    # #VERIFY: Task 8 smoke test (a 400 names the offending parameter).
+    params = [("model", "nova-3"), ("smart_format", "true"), ("punctuate", "true"), ("diarize", "true"),
+              ("utterances", "true"), ("paragraphs", "true"), ("language", "en")]
+    return params + [("keyterm", h) for h in hints]
+
+
+def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+    response = client.post(
+        DEEPGRAM_URL,
+        params=deepgram_params(hints),
+        headers={"Authorization": f"Token {key}", "Content-Type": "audio/mpeg"},
+        content=part.path.read_bytes(),
+    )
+    return _check(response)
+
+
+def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+    # #ASSUME: JSON field names input_audio{data,format}, diarize, keyterms, timestamp_granularities
+    # per the OpenRouter API reference. The STT guide shows a conflicting "diarization" object.
+    # #VERIFY: Task 8 smoke test; a 400 names the offending field.
+    body: dict = {
+        "model": c.model,
+        "language": "en",
+        "response_format": "verbose_json",
+        "diarize": True,
+        "timestamp_granularities": ["segment", "word"],
+        "input_audio": {"data": _b64(part), "format": "mp3"},
+    }
+    if hints:
+        body["keyterms"] = hints
+    response = client.post(OPENROUTER_STT_URL, headers={"Authorization": f"Bearer {key}"}, json=body)
+    return _check(response)
+
+
+def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+    # #ASSUME: Responses API accepts input_text plus input_audio{data,format} items for Gemini.
+    # #VERIFY: Task 8 smoke test.
+    prompt = GEMINI_PROMPT.replace("{HINTS}", ", ".join(hints) if hints else "none")
+    body = {
+        "model": c.model,
+        "input": [{
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": prompt},
+                {"type": "input_audio", "input_audio": {"data": _b64(part), "format": "mp3"}},
+            ],
+        }],
+    }
+    response = client.post(OPENROUTER_RESPONSES_URL, headers={"Authorization": f"Bearer {key}"}, json=body)
+    return _check(response)
+
+
+CALLERS: dict[str, Callable[..., dict]] = {
+    "openai_transcriptions": call_openai,
+    "deepgram_listen": call_deepgram,
+    "openrouter_stt": call_openrouter_stt,
+    "openrouter_responses": call_openrouter_responses,
+}
+
+
+def with_retries(fn: Callable[[], dict], sleep: Callable[[float], None] = time.sleep,
+                 delays: tuple[float, ...] = (2, 8, 30)) -> dict:
+    for attempt in range(len(delays) + 1):
+        try:
+            return fn()
+        except ApiError as exc:
+            if exc.status_code not in RETRYABLE or attempt == len(delays):
+                raise
+        except httpx.ReadTimeout:
+            raise  # a 25-minute wait must not be repeated blindly
+        except httpx.TransportError:
+            if attempt == len(delays):
+                raise
+        sleep(delays[attempt])
+    raise AssertionError("unreachable")

@@ -1,0 +1,99 @@
+"""Run one contender over its parts, caching raw responses on disk."""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+
+from .audio import Part
+from .contenders import Contender
+from .vendors import CALLERS, ApiError, with_retries
+
+
+def _log(path: Path, record: dict) -> None:
+    with path.open("a") as fh:
+        fh.write(json.dumps(record) + "\n")
+
+
+def _reported_cost(raws: list[dict]) -> float | None:
+    costs = [r["usage"]["cost"] for r in raws if isinstance(r.get("usage"), dict) and "cost" in r["usage"]]
+    return round(sum(costs), 4) if costs else None
+
+
+def run_contender(
+    c: Contender,
+    parts: list[Part],
+    key: str,
+    hints: list[str],
+    out_dir: Path,
+    client: httpx.Client,
+    *,
+    parts_mode: str,
+    fallback: bool = False,
+    force: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[dict]:
+    raw_dir = out_dir / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    log_path = out_dir / "run.log"
+    caller = CALLERS[c.api]
+    wall0 = time.monotonic()
+    raws: list[dict] = []
+    for part in parts:
+        raw_path = raw_dir / f"part-{part.index:03d}.json"
+        if raw_path.exists() and not force:
+            _log(log_path, {"contender": c.id, "part": part.index, "cached": True})
+            raws.append(json.loads(raw_path.read_text()))
+            continue
+        t0 = time.monotonic()
+        raw = with_retries(lambda p=part: caller(client, key, c, p, hints), sleep=sleep)
+        raw_path.write_text(json.dumps(raw))
+        _log(log_path, {"contender": c.id, "part": part.index, "cached": False,
+                        "seconds": round(time.monotonic() - t0, 2),
+                        "audio_seconds": round(part.end - part.start, 2)})
+        raws.append(raw)
+    minutes = sum(p.end - p.start for p in parts) / 60
+    summary = {
+        "contender": c.id,
+        "model": c.model,
+        "parts": len(parts),
+        "parts_mode": parts_mode,
+        "fallback": fallback,
+        "audio_minutes": round(minutes, 2),
+        "wall_seconds": round(time.monotonic() - wall0, 2),
+        "estimated_cost_usd": None if c.price_per_min is None else round(minutes * c.price_per_min, 4),
+        "reported_cost_usd": _reported_cost(raws),
+    }
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    return raws
+
+
+def run_with_fallback(
+    c: Contender,
+    primary_parts: list[Part],
+    chunk_parts: list[Part] | None,
+    key: str,
+    hints: list[str],
+    out_dir: Path,
+    client: httpx.Client,
+    *,
+    force: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[dict]:
+    """Whole-file contenders retry as chunks when the vendor times out (HTTP 504 or read timeout)."""
+    if c.mode == "whole" and chunk_parts is not None:
+        try:
+            return run_contender(c, primary_parts, key, hints, out_dir, client,
+                                 parts_mode="whole", force=force, sleep=sleep)
+        except (ApiError, httpx.ReadTimeout) as exc:
+            if isinstance(exc, ApiError) and exc.status_code != 504:
+                raise
+            _log(out_dir / "run.log", {"contender": c.id, "event": "fallback_to_chunks"})
+        return run_contender(c, chunk_parts, key, hints, out_dir, client,
+                             parts_mode="chunks", fallback=True, force=force, sleep=sleep)
+    return run_contender(c, primary_parts, key, hints, out_dir, client,
+                         parts_mode="whole" if c.mode == "whole" else "chunks", force=force, sleep=sleep)
