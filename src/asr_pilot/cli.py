@@ -6,16 +6,17 @@ import argparse
 import json
 import subprocess
 import sys
+import traceback
 from datetime import date
 from pathlib import Path
 
 import httpx
 
 from .audio import load_parts, prepare
-from .audit import run_audit
+from .audit import RESULT_FILES, run_audit
 from .config import load_agenda, load_hints, load_terms
 from .contenders import CONTENDERS, KEY_FOR_VENDOR
-from .env import MissingKeyError, load_keys, redact, require_keys
+from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
 from .report import build_report
@@ -54,8 +55,6 @@ def cmd_prep(args) -> int:
 
 ERROR_BODY_CHARS = 300
 STDERR_TAIL_CHARS = 400
-# Everything a single contender can raise that must not abort the other contenders.
-CONTENDER_ERRORS = (MissingKeyError, ApiError, httpx.HTTPError, OSError, ValueError, KeyError)
 
 
 def _describe_failure(exc: Exception, keys: dict[str, str], show_body: bool = False) -> str:
@@ -86,11 +85,20 @@ def _describe_failure(exc: Exception, keys: dict[str, str], show_body: bool = Fa
     return redact(f"{type(exc).__name__}: {exc}", secrets)[:200]
 
 
-def _stderr_tail(exc: Exception) -> str:
+def _stderr_tail(exc: Exception, secrets: list[str]) -> str:
+    """Last STDERR_TAIL_CHARS of the tool stderr, redacted first so a key cannot straddle the cut."""
     stderr = getattr(exc, "stderr", None) or ""
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", "replace")
-    return stderr[-STDERR_TAIL_CHARS:]
+    return redact(stderr, secrets)[-STDERR_TAIL_CHARS:]
+
+
+def _report_unexpected(cid: str, exc: Exception, keys: dict[str, str], args, show_body: bool = False) -> None:
+    """One FAILED line per contender; with --debug also the traceback, redacted like the line."""
+    print(f"{cid}: FAILED {_describe_failure(exc, keys, show_body)}", file=sys.stderr)
+    if args.debug:
+        tb = "".join(traceback.format_exception(exc))
+        print(redact(tb, list(keys.values())), file=sys.stderr)
 
 
 def cmd_run(args) -> int:
@@ -110,8 +118,8 @@ def cmd_run(args) -> int:
                 run_with_fallback(c, primary, chunks, keys[KEY_FOR_VENDOR[c.vendor]], hints,
                                   _run_dir(root, args.smoke) / cid, client, force=args.force)
                 print(f"{cid}: ok")
-            except CONTENDER_ERRORS as exc:
-                print(f"{cid}: FAILED {_describe_failure(exc, keys, args.show_error_body)}", file=sys.stderr)
+            except Exception as exc:  # one bad contender (even a TypeError) must not stop the rest
+                _report_unexpected(cid, exc, keys, args, args.show_error_body)
                 failed.append(cid)
     return 1 if failed else 0
 
@@ -119,7 +127,7 @@ def cmd_run(args) -> int:
 def cmd_build(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, args.smoke)
-    keys = load_keys()  # only to redact failure lines
+    keys = load_keys_for_redaction()  # only to redact failure lines; a bad .env must not crash
     agenda = load_agenda(root / "config" / "agenda.json")
     failed = []
     for cid in _select(args.contender):
@@ -133,23 +141,27 @@ def cmd_build(args) -> int:
             raws = [json.loads((out / "raw" / f"part-{p.index:03d}.json").read_text()) for p in parts]
             transcript = normalize(c, list(zip(parts, raws)))
             (out / "normalized.json").write_text(json.dumps(transcript.to_dict(), indent=2))
+            # A rewritten page invalidates any audit of the old one; drop it so the report cannot show it.
+            for name in RESULT_FILES:
+                (out / "audit" / name).unlink(missing_ok=True)
             (out / "transcript.html").write_text(render_page(transcript, c.label, agenda, date.today().isoformat()))
-        except CONTENDER_ERRORS as exc:
-            print(f"{cid}: FAILED {_describe_failure(exc, keys)}", file=sys.stderr)
+        except Exception as exc:  # one bad contender (even a TypeError) must not stop the rest
+            _report_unexpected(cid, exc, keys, args)
             failed.append(cid)
             continue
         print(f"{cid}: built {len(transcript.segments)} segments")
     return 1 if failed else 0
 
 
-AUDIT_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError,
+# OSError covers FileNotFoundError and PermissionError (missing or non-executable binary).
+AUDIT_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError,
                 RuntimeError, ValueError, KeyError)
 
 
 def cmd_audit(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, args.smoke)
-    keys = load_keys()  # only to redact failure lines
+    keys = load_keys_for_redaction()  # only to redact failure lines; a bad .env must not crash
     audited, failed = 0, []
     for cid in _select(args.contender):
         html = run_dir / cid / "transcript.html"
@@ -160,7 +172,7 @@ def cmd_audit(args) -> int:
             run_audit(html, run_dir / cid / "audit", root)
         except AUDIT_ERRORS as exc:
             print(f"{cid}: FAILED audit {_describe_failure(exc, keys)}", file=sys.stderr)
-            tail = redact(_stderr_tail(exc), list(keys.values()))
+            tail = _stderr_tail(exc, list(keys.values()))
             if tail:
                 print(f"{cid}: tool stderr (last {STDERR_TAIL_CHARS} chars): {tail}", file=sys.stderr)
             failed.append(cid)
@@ -196,6 +208,8 @@ def cmd_shape(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="asr-pilot")
     parser.add_argument("--root", default=".", help="project root (default: current directory)")
+    parser.add_argument("--debug", action="store_true",
+                        help="print a key-redacted traceback for each failed contender")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("prep", help="copy, re-encode and chunk the source MP3")

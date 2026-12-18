@@ -46,13 +46,17 @@ def _candidate_files(environ: Mapping[str, str], env_file: Path | None) -> list[
     return [Path.cwd() / ".env", Path.home() / "dev" / "homelab-infra" / ".env"]
 
 
+def _environment_keys(environ: Mapping[str, str]) -> dict[str, str]:
+    # #ASSUME: a key never legitimately starts or ends with whitespace; a trailing newline from
+    # `export KEY="$(cat file)"` would otherwise reach an HTTP header. #VERIFY: tests/test_env.py.
+    return {name: environ[name].strip() for name in KEY_NAMES if environ.get(name, "").strip()}
+
+
 def load_keys(
     environ: Mapping[str, str] | None = None, env_file: Path | None = None
 ) -> dict[str, str]:
     environ = os.environ if environ is None else environ
-    # #ASSUME: a key never legitimately starts or ends with whitespace; a trailing newline from
-    # `export KEY="$(cat file)"` would otherwise reach an HTTP header. #VERIFY: tests/test_env.py.
-    keys = {name: environ[name].strip() for name in KEY_NAMES if environ.get(name, "").strip()}
+    keys = _environment_keys(environ)
     for candidate in _candidate_files(environ, env_file):
         missing = [name for name in KEY_NAMES if name not in keys]
         if not missing:
@@ -64,6 +68,21 @@ def load_keys(
             if from_file.get(name):
                 keys[name] = from_file[name]
     return keys
+
+
+def load_keys_for_redaction(
+    environ: Mapping[str, str] | None = None, env_file: Path | None = None
+) -> dict[str, str]:
+    """Like load_keys, but an unreadable .env falls back to the environment keys only.
+
+    For commands that never call a vendor and only need the secrets to scrub failure lines, so
+    a bad .env must not crash them.
+    """
+    environ = os.environ if environ is None else environ
+    try:
+        return load_keys(environ, env_file)
+    except (OSError, UnicodeDecodeError):
+        return _environment_keys(environ)
 
 
 def require_keys(keys: Mapping[str, str], names: Iterable[str]) -> None:

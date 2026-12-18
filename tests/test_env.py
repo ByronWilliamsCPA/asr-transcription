@@ -78,3 +78,36 @@ def test_crlf_file_values_are_clean(tmp_path):
     path = tmp_path / ".env"
     path.write_bytes(b"OPENAI_API_KEY=abc\r\nDEEPGRAM_API_KEY=dg1\r\n")
     assert load_keys(environ={}, env_file=path) == {"OPENAI_API_KEY": "abc", "DEEPGRAM_API_KEY": "dg1"}
+
+
+def test_redact_covers_repr_escaped_form_with_inner_quote_and_backslash():
+    secret = "sk-te'st\\KEY\"99"
+    escaped = repr(secret)[1:-1]
+    assert escaped != secret and escaped not in secret  # only the repr form appears in the message below
+    message = f"Illegal header value {escaped}"
+    assert secret not in message
+
+    shown = redact(message, [secret])
+
+    assert "KEY" not in shown and "[redacted]" in shown
+
+
+def test_load_keys_for_redaction_falls_back_to_env_keys_when_file_is_unreadable(tmp_path):
+    from asr_pilot.env import load_keys_for_redaction
+
+    bad = tmp_path / "bad.env"
+    bad.write_bytes(b"DEEPGRAM_API_KEY=\xff\xfe\n")
+    environ = {"OPENAI_API_KEY": " oa1\n", "ASR_PILOT_ENV_FILE": str(bad)}
+    assert load_keys_for_redaction(environ=environ) == {"OPENAI_API_KEY": "oa1"}
+
+
+def test_load_keys_for_redaction_falls_back_on_oserror(tmp_path, monkeypatch):
+    from asr_pilot import env as env_mod
+
+    def boom(path):
+        raise PermissionError(13, "denied")
+
+    monkeypatch.setattr(env_mod, "parse_env_file", boom)
+    path = write_env(tmp_path, "DEEPGRAM_API_KEY=dg1\n")
+    assert env_mod.load_keys_for_redaction(environ={"OPENAI_API_KEY": "oa1"}, env_file=path) == {
+        "OPENAI_API_KEY": "oa1"}
