@@ -263,3 +263,65 @@ def test_openrouter_stt_applies_nonzero_part_offset_to_segments_and_cues():
     segs = from_openrouter_stt(raw, part(1, 600.0, 1200.0))
     assert Segment(601.0, 602.0, "Speaker 1", "Hello there.") in segs
     assert Segment(602.1, 602.9, None, "applause", "cue") in segs
+
+
+# --- Task 4 re-review fixes ----------------------------------------------
+
+
+def test_gemini_text_unlabeled_sentence_ending_in_colon_stays_text():
+    notes: list[str] = []
+    segs = from_gemini_text(
+        "[00:05] The motion reads as follows:\n[00:09] Member: Aye.", part(end=60.0), notes
+    )
+    assert segs == [
+        Segment(5.0, 9.0, None, "The motion reads as follows:"),
+        Segment(9.0, 60.0, "Member", "Aye."),
+    ]
+    assert notes == []
+
+
+def test_gemini_text_unlabeled_colon_line_with_continuation_keeps_words_out_of_speaker():
+    segs = from_gemini_text("[00:05] The motion reads as follows:\nApprove the budget.", part(end=60.0))
+    assert segs == [Segment(5.0, 60.0, None, "The motion reads as follows: Approve the budget.")]
+
+
+def test_gemini_text_comma_before_colon_is_not_a_speaker():
+    segs = from_gemini_text("[00:05] Okay, here is the thing: we vote.", part(end=60.0))
+    assert segs == [Segment(5.0, 60.0, None, "Okay, here is the thing: we vote.")]
+
+
+@pytest.mark.parametrize("label", ["lower case words", "Chair Smith", "Speaker 1", "Mayor Pro Tem Jones"])
+def test_gemini_text_label_shape_rule(label):
+    segs = from_gemini_text(f"[00:05] {label}: Hello.", part(end=60.0))
+    expect_speaker = label[0].isupper() or label[0].isdigit()
+    assert segs == [Segment(5.0, 60.0, label if expect_speaker else None,
+                            "Hello." if expect_speaker else f"{label}: Hello.")]
+
+
+def test_gemini_text_five_word_label_is_text():
+    segs = from_gemini_text("[00:05] Chair Of The Finance Committee: Hello.", part(end=60.0))
+    assert segs == [Segment(5.0, 60.0, None, "Chair Of The Finance Committee: Hello.")]
+
+
+def test_gemini_text_label_only_line_followed_by_stamp_adds_a_note():
+    notes: list[str] = []
+    segs = from_gemini_text("[00:05] Chair:\n[00:09] Member: Aye.", part(1, 600.0, 900.0), notes)
+    assert segs == [Segment(609.0, 900.0, "Member", "Aye.")]
+    assert len(notes) == 1
+    assert notes[0].startswith("Part 2:") and "Chair" in notes[0]
+
+
+def test_gemini_text_label_only_line_without_notes_list_still_works():
+    assert from_gemini_text("[00:05] Chair:\n[00:09] Member: Aye.", part(end=60.0)) == [
+        Segment(9.0, 60.0, "Member", "Aye.")]
+
+
+@pytest.mark.parametrize("text", ["", "   \n\n", "[00:05]\n[00:09]", "```\n```"])
+def test_gemini_text_empty_reply_adds_no_text_note(text):
+    notes: list[str] = []
+    assert from_gemini_text(text, part(2, 0.0, 60.0), notes) == []
+    assert notes == ["Part 3: no transcript text returned."]
+
+
+def test_gemini_text_empty_reply_without_notes_list_returns_empty():
+    assert from_gemini_text("", part()) == []
