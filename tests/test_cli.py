@@ -1,4 +1,5 @@
 import json
+import subprocess
 
 import httpx
 import pytest
@@ -125,3 +126,271 @@ def test_build_skips_contender_without_results(tmp_path, capsys):
 def test_unknown_contender_exits_with_message(tmp_path):
     with pytest.raises(SystemExit, match="unknown contender"):
         main(["--root", str(tmp_path), "build", "nope"])
+
+
+# ---- redaction layers -------------------------------------------------------------------
+
+def test_describe_failure_redacts_repr_escaped_key_with_trailing_newline():
+    keys = {"OPENAI_API_KEY": FAKE_KEY + "\n"}  # unstripped on purpose: the formatter must not rely on load_keys
+    exc = httpx.LocalProtocolError(f"Illegal header value {('Bearer ' + FAKE_KEY + chr(10))!r}")
+    assert "\\n" in str(exc)  # the message holds the backslash-n escaped form, not a real newline
+
+    line = cli._describe_failure(exc, keys)
+
+    assert FAKE_KEY not in line
+    assert "LocalProtocolError" in line and "[redacted]" in line
+
+
+def test_run_with_newline_terminated_key_never_prints_key_core(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY + "\n")
+
+    def boom(request):
+        raise httpx.ReadTimeout(f"bad header {('Bearer ' + FAKE_KEY + chr(10))!r}")
+
+    _mock_client(monkeypatch, boom)
+
+    assert main(["--root", str(tmp_path), "run", "whisper-1", "--smoke"]) == 1
+    captured = capsys.readouterr()
+    assert FAKE_KEY not in captured.out + captured.err
+    assert "ReadTimeout" in captured.err
+
+
+# ---- --show-error-body ------------------------------------------------------------------
+
+def test_run_default_hides_error_body(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    _mock_client(monkeypatch, lambda request: httpx.Response(400, text="unknown field 'language_hint'"))
+
+    assert main(["--root", str(tmp_path), "run", "whisper-1", "--smoke"]) == 1
+
+    captured = capsys.readouterr()
+    assert "HTTP 400" in captured.err and "language_hint" not in captured.out + captured.err
+
+
+def test_run_show_error_body_prints_redacted_truncated_body(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    body = f"unknown field 'language_hint', key {FAKE_KEY} rejected " + "x" * 400
+    _mock_client(monkeypatch, lambda request: httpx.Response(400, text=body))
+
+    code = main(["--root", str(tmp_path), "run", "whisper-1", "--smoke", "--show-error-body"])
+
+    assert code == 1
+    shown = capsys.readouterr().err
+    assert "HTTP 400" in shown and "unknown field 'language_hint'" in shown
+    assert FAKE_KEY not in shown and "[redacted]" in shown
+    assert shown.count("x") <= 300
+
+
+def test_show_error_body_redacts_before_truncating_a_key_that_straddles_the_cut():
+    keys = {"OPENAI_API_KEY": FAKE_KEY}
+    body = "a" * (300 - 5) + FAKE_KEY + "tail"
+    line = cli._describe_failure(cli.ApiError(400, body), keys, show_body=True)
+    assert FAKE_KEY[:5] not in line and FAKE_KEY not in line
+
+
+# ---- per-contender isolation ------------------------------------------------------------
+
+@pytest.mark.parametrize("exc", [
+    FileNotFoundError("prep.json missing"),
+    ValueError("bad shape"),
+    json.JSONDecodeError("bad json", "doc", 0),
+])
+def test_run_all_continues_after_untyped_failure_and_exits_nonzero(tmp_path, monkeypatch, capsys, exc):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(cli, "CONTENDERS", {k: cli.CONTENDERS[k] for k in ("whisper-1", "gpt-transcribe")})
+    _mock_client(monkeypatch, lambda request: httpx.Response(200, json={}))
+    seen = []
+
+    def fake_run(c, primary, chunks, key, hints, out_dir, client, force=False):
+        seen.append(c.id)
+        if c.id == "whisper-1":
+            raise exc
+
+    monkeypatch.setattr(cli, "run_with_fallback", fake_run)
+
+    assert main(["--root", str(tmp_path), "run", "all", "--smoke"]) == 1
+
+    captured = capsys.readouterr()
+    assert seen == ["whisper-1", "gpt-transcribe"]
+    assert "whisper-1: FAILED" in captured.err and "gpt-transcribe: ok" in captured.out
+
+
+def _good_gemini(tmp_path):
+    out = tmp_path / "results" / "full" / "gemini-3-5-flash"
+    (out / "raw").mkdir(parents=True)
+    (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
+    for i in (0, 1):
+        (out / "raw" / f"part-{i:03d}.json").write_text(json.dumps({"output_text": "no timestamps here"}))
+    return out
+
+
+@pytest.mark.parametrize("raw_text", [None, "{not json"], ids=["missing-raw", "bad-json"])
+def test_build_all_continues_after_untyped_failure_and_exits_nonzero(tmp_path, capsys, raw_text):
+    _make_audio(tmp_path)
+    broken = tmp_path / "results" / "full" / "whisper-1"
+    (broken / "raw").mkdir(parents=True)
+    (broken / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
+    if raw_text is not None:
+        (broken / "raw" / "part-000.json").write_text(raw_text)
+    good = _good_gemini(tmp_path)
+
+    assert main(["--root", str(tmp_path), "build", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert "whisper-1: FAILED" in captured.err
+    assert "gemini-3-5-flash: built 2 segments" in captured.out
+    assert (good / "normalized.json").exists()
+
+
+def test_build_all_with_one_contender_with_results_and_the_rest_without(tmp_path, capsys):
+    _make_audio(tmp_path)
+    _good_gemini(tmp_path)
+
+    assert main(["--root", str(tmp_path), "build", "all"]) == 0
+
+    out = capsys.readouterr().out
+    assert "gemini-3-5-flash: built 2 segments" in out
+    assert "whisper-1: no results, skipping" in out
+
+
+def test_build_follows_fallback_parts_mode_for_a_whole_mode_contender(tmp_path):
+    _make_audio(tmp_path)
+    out = tmp_path / "results" / "full" / "deepgram-nova-3"  # whole-mode contender that fell back
+    (out / "raw").mkdir(parents=True)
+    (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks", "fallback": True}))
+    for i in (0, 1):
+        raw = {"results": {"utterances": [{"start": 1.0, "end": 2.0, "speaker": 0, "transcript": f"part {i}"}]}}
+        (out / "raw" / f"part-{i:03d}.json").write_text(json.dumps(raw))
+
+    assert main(["--root", str(tmp_path), "build", "deepgram-nova-3"]) == 0
+
+    starts = [s["start"] for s in json.loads((out / "normalized.json").read_text())["segments"]]
+    assert starts == [1.0, 61.0]  # chunk offsets 0 and 60 applied, not one whole-file part
+
+
+# ---- audit command ----------------------------------------------------------------------
+
+def _html(tmp_path, cid, smoke=False):
+    path = tmp_path / "results" / ("smoke" if smoke else "full") / cid / "transcript.html"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("<html></html>")
+    return path
+
+
+def test_audit_reports_skipped_and_audited_contenders(tmp_path, monkeypatch, capsys):
+    _html(tmp_path, "whisper-1")
+    audited = []
+    monkeypatch.setattr(cli, "run_audit", lambda html, out, root: audited.append((html.parent.name, out.name)))
+
+    assert main(["--root", str(tmp_path), "audit", "all"]) == 0
+
+    out = capsys.readouterr().out
+    assert audited == [("whisper-1", "audit")]
+    assert "whisper-1: audited" in out
+    assert "gpt-transcribe: skipped: no transcript.html" in out
+
+
+def test_audit_exits_nonzero_when_nothing_was_audited(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run_audit", lambda *a: pytest.fail("must not run"))
+
+    assert main(["--root", str(tmp_path), "audit", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert "skipped: no transcript.html" in captured.out
+    assert "nothing was audited" in captured.err
+
+
+def test_audit_all_continues_after_called_process_error_and_prints_redacted_stderr_tail(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    _html(tmp_path, "whisper-1")
+    _html(tmp_path, "gpt-transcribe")
+    audited = []
+
+    def fake_audit(html, out, root):
+        if html.parent.name == "whisper-1":
+            noise = "n" * 1000
+            raise subprocess.CalledProcessError(1, ["lighthouse"], "", f"{noise}\nfatal: used {FAKE_KEY} here")
+        audited.append(html.parent.name)
+
+    monkeypatch.setattr(cli, "run_audit", fake_audit)
+
+    assert main(["--root", str(tmp_path), "audit", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert audited == ["gpt-transcribe"] and "gpt-transcribe: audited" in captured.out
+    assert "whisper-1: FAILED" in captured.err and "fatal: used [redacted] here" in captured.err
+    assert FAKE_KEY not in captured.out + captured.err
+    assert captured.err.count("n") < 500  # only the last ~400 characters of stderr
+
+
+def test_audit_all_continues_after_missing_tool_and_after_timeout(tmp_path, monkeypatch, capsys):
+    for cid in ("whisper-1", "gpt-transcribe", "gemini-3-5-flash"):
+        _html(tmp_path, cid)
+    audited = []
+
+    def fake_audit(html, out, root):
+        cid = html.parent.name
+        if cid == "whisper-1":
+            raise FileNotFoundError(2, "No such file or directory", "node")
+        if cid == "gpt-transcribe":
+            raise subprocess.TimeoutExpired(["node"], 300, stderr=b"still running")
+        audited.append(cid)
+
+    monkeypatch.setattr(cli, "run_audit", fake_audit)
+
+    assert main(["--root", str(tmp_path), "audit", "all"]) == 1
+
+    captured = capsys.readouterr()
+    assert audited == ["gemini-3-5-flash"]
+    assert "whisper-1: FAILED" in captured.err and "FileNotFoundError" in captured.err
+    assert "gpt-transcribe: FAILED" in captured.err and "TimeoutExpired" in captured.err
+    assert "still running" in captured.err
+
+
+# ---- report command ---------------------------------------------------------------------
+
+def test_report_fails_clearly_when_run_dir_is_missing(tmp_path, capsys):
+    assert main(["--root", str(tmp_path), "report"]) == 1
+    assert "no results directory" in capsys.readouterr().err
+
+
+def test_report_fails_clearly_when_no_contender_loaded(tmp_path, capsys):
+    (tmp_path / "results" / "full").mkdir(parents=True)
+    assert main(["--root", str(tmp_path), "report"]) == 1
+    assert "no contender results" in capsys.readouterr().err
+    assert not (tmp_path / "results" / "full" / "REPORT.md").exists()
+
+
+def test_report_writes_report_md_and_reads_spot_terms(tmp_path, capsys):
+    base = tmp_path / "results" / "smoke" / "whisper-1"
+    base.mkdir(parents=True)
+    (base / "normalized.json").write_text(json.dumps(
+        {"contender_id": "whisper-1", "segments": [
+            {"start": 0.0, "end": 1.0, "speaker": None, "text": "private equity pacing", "kind": "speech"}],
+         "notes": []}))
+    (tmp_path / "scoring").mkdir()
+    (tmp_path / "scoring" / "spot_terms.txt").write_text("private equity\n")
+
+    assert main(["--root", str(tmp_path), "report", "--smoke"]) == 0
+
+    report = (tmp_path / "results" / "smoke" / "REPORT.md").read_text()
+    assert "| private equity | 1 |" in report
+    assert "REPORT.md" in capsys.readouterr().out
+
+
+# ---- shape command ----------------------------------------------------------------------
+
+def test_shape_command_prints_keys_and_types_only(tmp_path, capsys):
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps({"text": "secret words", "segments": [{"start": 1.0}]}))
+
+    assert main(["shape", str(raw)]) == 0
+
+    out = capsys.readouterr().out
+    assert json.loads(out) == {"text": "str", "segments": [{"start": "float"}]}
+    assert "secret words" not in out

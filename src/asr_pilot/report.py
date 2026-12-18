@@ -48,8 +48,10 @@ def _load(run_dir: Path, cid: str):
     base = run_dir / cid
     if not (base / "normalized.json").exists():
         return None
+    summary_path = base / "summary.json"
     return (
-        json.loads((base / "summary.json").read_text()),
+        # A missing summary.json is treated as unknown values rather than a crash.
+        json.loads(summary_path.read_text()) if summary_path.exists() else {},
         Transcript.from_dict(json.loads((base / "normalized.json").read_text())),
         json.loads((base / "audit" / "audit_summary.json").read_text())
         if (base / "audit" / "audit_summary.json").exists() else None,
@@ -63,9 +65,12 @@ def build_report(run_dir: Path, spot_terms: list[str]) -> str:
            "| Contender | Parts | Mode | Audio min | Wall s | Est. cost USD | Reported cost USD | Fallback |",
            "|---|---|---|---|---|---|---|---|"]
     for cid, (summary, _, _) in loaded.items():
-        out.append(f"| {CONTENDERS[cid].label} | {summary['parts']} | {summary['parts_mode']} | "
-                   f"{summary['audio_minutes']} | {summary['wall_seconds']} | {summary['estimated_cost_usd']} | "
-                   f"{summary['reported_cost_usd']} | {summary['fallback']} |")
+        def field(name: str, summary=summary):
+            return summary.get(name, "unknown")
+
+        out.append(f"| {CONTENDERS[cid].label} | {field('parts')} | {field('parts_mode')} | "
+                   f"{field('audio_minutes')} | {field('wall_seconds')} | {field('estimated_cost_usd')} | "
+                   f"{field('reported_cost_usd')} | {field('fallback')} |")
     out += ["", "## Transcript statistics", "",
             "| Contender | Words | Speakers | Cues | Segments | Notes |", "|---|---|---|---|---|---|"]
     stats = {cid: transcript_stats(t, spot_terms) for cid, (_, t, _) in loaded.items()}

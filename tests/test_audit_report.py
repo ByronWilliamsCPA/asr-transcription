@@ -1,9 +1,10 @@
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
-from asr_pilot import audit
+from asr_pilot import audit, env
 from asr_pilot.audit import run_audit, summarize_axe, summarize_lighthouse
 from asr_pilot.report import build_report, excerpt, transcript_stats
 from asr_pilot.schema import Segment, Transcript
@@ -58,7 +59,7 @@ def _fake_audit_tools(monkeypatch, calls):
         else:
             payload = {"categories": {"accessibility": {"score": 1.0}}, "audits": {}}
             out = next(a.split("=", 1)[1] for a in cmd if a.startswith("--output-path="))
-        open(out, "w").write(json.dumps(payload))
+        Path(out).write_text(json.dumps(payload))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(audit.subprocess, "run", fake_run)
@@ -109,3 +110,66 @@ def test_build_report_has_caveat_tables_and_excerpts(tmp_path):
     assert text.count("(no text in this window)") == 2  # the 1 h and 1 h 50 min windows
     assert "deepgram" not in text.lower()
     assert "\u2014" not in text
+
+
+def _write_stale_audit(out_dir):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("audit_summary.json", "lighthouse.json", "axe.json"):
+        (out_dir / name).write_text('{"stale": true}')
+
+
+def test_run_audit_deletes_stale_results_before_running(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit.shutil, "which", lambda name: "/fake/chrome")
+
+    def failing(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd, "", "lighthouse crashed")
+
+    monkeypatch.setattr(audit.subprocess, "run", failing)
+    out_dir = tmp_path / "audit"
+    _write_stale_audit(out_dir)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        run_audit(tmp_path / "t.html", out_dir, tmp_path)
+
+    assert not [p.name for p in out_dir.iterdir()]
+
+
+def test_run_audit_deletes_stale_results_even_without_chrome(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit.shutil, "which", lambda name: None)
+    out_dir = tmp_path / "audit"
+    _write_stale_audit(out_dir)
+
+    with pytest.raises(RuntimeError, match="Chrome"):
+        run_audit(tmp_path / "t.html", out_dir, tmp_path)
+
+    assert not [p.name for p in out_dir.iterdir()]
+
+
+def test_run_audit_passes_timeout_and_no_vendor_keys_to_subprocesses(tmp_path, monkeypatch):
+    for name in env.KEY_NAMES:
+        monkeypatch.setenv(name, "fake-key-for-" + name)
+    monkeypatch.setenv("UNRELATED_VAR", "kept")
+    calls = []
+    _fake_audit_tools(monkeypatch, calls)
+    html = tmp_path / "transcript.html"
+    html.write_text("<html></html>")
+
+    run_audit(html, tmp_path / "audit", tmp_path)
+
+    assert len(calls) == 2
+    for _, kwargs in calls:
+        assert kwargs["timeout"] == audit.AUDIT_TIMEOUT_SECONDS == 300
+        assert not set(env.KEY_NAMES) & set(kwargs["env"])
+        assert "fake-key-for-" not in " ".join(kwargs["env"].values())
+        assert kwargs["env"]["UNRELATED_VAR"] == "kept"
+
+
+def test_build_report_tolerates_missing_summary_json(tmp_path):
+    base = tmp_path / "whisper-1"
+    base.mkdir()
+    (base / "normalized.json").write_text(json.dumps(sample().to_dict()))
+
+    text = build_report(tmp_path, [])
+
+    assert "| OpenAI whisper-1 | unknown | unknown | unknown | unknown | unknown | unknown | unknown |" in text
+    assert "[00:00:00] Speaker 1: Welcome to the Oregon Investment Council." in text
