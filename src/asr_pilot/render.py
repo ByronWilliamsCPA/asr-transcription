@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from jinja2 import Environment
 
 from .config import MEETING_TITLE
 from .schema import Segment, Transcript
+
+
+MAX_TURN_SECONDS = 120.0
 
 
 def fmt_clock(seconds: float) -> str:
@@ -41,31 +45,49 @@ class Section:
     turns: list[Turn]
 
 
-def merge_turns(segments: list[Segment], max_gap: float = 3.0) -> list[Turn]:
+def section_starts(
+    last_start: float, agenda: list[dict], block_seconds: float = 600.0
+) -> tuple[list[float], list[str]]:
+    """Section start times and titles, sorted by start; shared by merging and bucketing."""
+    if agenda:
+        items = sorted(((float(a["start"]), a["title"]) for a in agenda), key=lambda item: item[0])
+        starts = [start for start, _ in items]
+        titles = [title for _, title in items]
+        if starts[0] > 0:
+            starts.insert(0, 0.0)
+            titles.insert(0, "Opening")
+    else:
+        count = int(last_start // block_seconds) + 1
+        starts = [i * block_seconds for i in range(count)]
+        titles = [f"{fmt_clock(s)} to {fmt_clock(s + block_seconds)}" for s in starts]
+    return starts, titles
+
+
+def merge_turns(
+    segments: list[Segment],
+    max_gap: float = 3.0,
+    boundaries: Sequence[float] = (),
+    max_turn_seconds: float = MAX_TURN_SECONDS,
+) -> list[Turn]:
+    """Join same-speaker speech segments, never across a boundary or beyond max_turn_seconds."""
+    cuts = sorted(boundaries)
     turns: list[Turn] = []
     for seg in sorted(segments, key=lambda s: s.start):
         prev = turns[-1] if turns else None
         if (prev and seg.kind == "speech" and prev.kind == "speech"
                 and seg.speaker is not None and seg.speaker == prev.speaker
-                and seg.start - prev.end <= max_gap):
-            turns[-1] = Turn(prev.start, seg.end, prev.speaker, prev.text + " " + seg.text, "speech")
+                and seg.start - prev.end <= max_gap
+                and bisect_right(cuts, seg.start) == bisect_right(cuts, prev.start)
+                and max(prev.end, seg.end) - prev.start <= max_turn_seconds):
+            turns[-1] = Turn(prev.start, max(prev.end, seg.end), prev.speaker, prev.text + " " + seg.text, "speech")
         else:
             turns.append(Turn(seg.start, seg.end, seg.speaker, seg.text, seg.kind))
     return turns
 
 
 def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float = 600.0) -> list[Section]:
-    if agenda:
-        starts = [float(a["start"]) for a in agenda]
-        titles = [a["title"] for a in agenda]
-        if starts[0] > 0:
-            starts.insert(0, 0.0)
-            titles.insert(0, "Opening")
-    else:
-        last = max((t.start for t in turns), default=0.0)
-        count = int(last // block_seconds) + 1
-        starts = [i * block_seconds for i in range(count)]
-        titles = [f"{fmt_clock(s)} to {fmt_clock(s + block_seconds)}" for s in starts]
+    last = max((t.start for t in turns), default=0.0)
+    starts, titles = section_starts(last, agenda, block_seconds)
     buckets: list[list[Turn]] = [[] for _ in starts]
     for turn in turns:
         buckets[max(0, bisect_right(starts, turn.start) - 1)].append(turn)
@@ -82,7 +104,7 @@ TEMPLATE = """<!DOCTYPE html>
 <title>{{ page_title }}</title>
 <style>
   body { font-family: system-ui, sans-serif; font-size: 1.125rem; line-height: 1.6; color: #1a1a1a;
-         background: #ffffff; max-width: 46rem; margin: 0 auto; padding: 1rem; }
+         background: #ffffff; max-width: 46rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
   a { color: #0b4f9c; }
   .skip { position: absolute; left: -999px; top: 0; }
   .skip:focus { left: 1rem; top: 1rem; background: #ffffff; padding: .5rem 1rem; outline: 3px solid #0b4f9c; z-index: 10; }
@@ -103,14 +125,15 @@ TEMPLATE = """<!DOCTYPE html>
 {% for note in notes %}<p>{{ note }}</p>
 {% endfor %}</aside>
 </header>
-<nav aria-label="Transcript sections">
+{% if sections %}<nav aria-label="Transcript sections">
 <h2>Contents</h2>
 <ol>
 {% for s in sections %}<li><a href="#{{ s.id }}">{{ s.title }}</a></li>
 {% endfor %}</ol>
 </nav>
-<main id="main">
-{% for s in sections %}<section aria-labelledby="{{ s.id }}">
+{% endif %}<main id="main" tabindex="-1">
+{% if not sections %}<p>No speech was recognised in this recording.</p>
+{% endif %}{% for s in sections %}<section aria-labelledby="{{ s.id }}">
 <h2 id="{{ s.id }}">{{ s.title }}</h2>
 {% for t in s.turns %}{% if t.kind == "cue" %}<p class="cue"><time datetime="{{ t.iso }}">{{ t.clock }}</time> <em>[{{ t.text }}]</em></p>
 {% else %}<p class="turn"><time datetime="{{ t.iso }}">{{ t.clock }}</time>{% if t.speaker %} <strong>{{ t.speaker }}:</strong>{% endif %} {{ t.text }}</p>
@@ -125,7 +148,10 @@ _TEMPLATE = _ENV.from_string(TEMPLATE)
 
 
 def render_page(transcript: Transcript, label: str, agenda: list[dict], generated_on: str) -> str:
-    sections = build_sections(merge_turns(transcript.segments), agenda)
+    last = max((seg.start for seg in transcript.segments), default=0.0)
+    starts, _ = section_starts(last, agenda)
+    turns = merge_turns(transcript.segments, boundaries=starts)
+    sections = build_sections(turns, agenda)
     return _TEMPLATE.render(
         page_title=f"Transcript: {MEETING_TITLE} ({label})",
         heading=f"Transcript: {MEETING_TITLE}",

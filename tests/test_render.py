@@ -1,6 +1,8 @@
+import html as htmllib
+import re
 from html.parser import HTMLParser
 
-from asr_pilot.render import build_sections, fmt_clock, merge_turns, render_page
+from asr_pilot.render import MAX_TURN_SECONDS, build_sections, fmt_clock, merge_turns, render_page
 from asr_pilot.schema import Segment, Transcript
 
 
@@ -57,7 +59,7 @@ def test_fmt_clock():
     assert fmt_clock(3723.4) == "01:02:03"
 
 
-def test_merge_turns_joins_same_speaker_within_gap_only():
+def test_merge_turns_joins_adjacent_same_speaker_and_keeps_cue_and_far_turn_apart():
     turns = merge_turns(sample().segments)
     assert [t.text for t in turns if t.kind == "speech"] == ["Good morning. We will begin.", "Item <two> & more."]
     assert turns[0].iso == "PT0H0M1S"
@@ -106,10 +108,14 @@ class TagProbe(HTMLParser):
         super().__init__()
         self.tags = []
         self.attrs = []
+        self.data = []
 
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         self.attrs.extend(name for name, _ in attrs)
+
+    def handle_data(self, data):
+        self.data.append(data)
 
 
 def test_hostile_model_output_is_escaped_in_text_labels_notes_cues_and_agenda():
@@ -127,7 +133,125 @@ def test_hostile_model_output_is_escaped_in_text_labels_notes_cues_and_agenda():
     assert "script" not in probe.tags[probe.tags.index("body"):]
     assert "img" not in probe.tags
     assert "onerror" not in probe.attrs
-    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
-    assert "&#34;&gt;&lt;img src=x onerror=y&gt;" in html
+    # Security gate is the tag/attribute level checks above; the text must survive as literal text.
+    text = htmllib.unescape("".join(probe.data))
+    assert script in text and breakout in text
     assert "<script>alert(1)" not in html
     assert "<img" not in html
+
+
+def section_texts(html):
+    """Map each section's h2 title to the visible text of its paragraphs."""
+    found = re.findall(r'<section[^>]*>\s*<h2 id="[^"]*">(.*?)</h2>(.*?)</section>', html, re.S)
+    return {htmllib.unescape(title): htmllib.unescape(re.sub(r"<[^>]+>", " ", body)) for title, body in found}
+
+
+def test_merged_turn_is_split_at_agenda_boundary_and_text_filed_under_own_section():
+    segs = [
+        Segment(595.0, 598.0, "Speaker 1", "Closing item one."),
+        Segment(598.5, 599.5, "Speaker 1", "Still item one."),
+        Segment(600.0, 603.0, "Speaker 1", "Now item two begins."),
+        Segment(603.5, 605.0, "Speaker 1", "First report."),
+    ]
+    agenda = [{"start": 0, "title": "Item 1"}, {"start": 600, "title": "Item 2"}]
+    sections = section_texts(render_page(Transcript("x", segs), "X", agenda, "2026-12-17"))
+    assert "Closing item one. Still item one." in " ".join(sections["Item 1"].split())
+    assert "Now item two" not in sections["Item 1"] and "First report." not in sections["Item 1"]
+    assert "Now item two begins. First report." in " ".join(sections["Item 2"].split())
+
+
+def test_merge_turns_caps_merged_duration():
+    segs = [Segment(i * 10.0, i * 10.0 + 10.0, "Speaker 1", f"w{i}") for i in range(30)]
+    turns = merge_turns(segs)
+    assert len(turns) > 1
+    assert all(t.end - t.start <= MAX_TURN_SECONDS for t in turns)
+    assert " ".join(t.text for t in turns) == " ".join(f"w{i}" for i in range(30))
+    small = merge_turns(segs, max_turn_seconds=30.0)
+    assert all(t.end - t.start <= 30.0 for t in small)
+
+
+def test_merge_turns_does_not_split_a_single_overlong_segment():
+    turns = merge_turns([Segment(0.0, 500.0, "Speaker 1", "long")])
+    assert [(t.start, t.end, t.text) for t in turns] == [(0.0, 500.0, "long")]
+
+
+def test_merge_turns_respects_boundaries():
+    segs = [Segment(598.0, 599.0, "S", "a"), Segment(600.0, 601.0, "S", "b")]
+    assert [t.text for t in merge_turns(segs)] == ["a b"]
+    assert [t.text for t in merge_turns(segs, boundaries=[600.0])] == ["a", "b"]
+
+
+def test_merge_turns_gap_exceeded_cue_between_none_and_other_speaker_branches():
+    gap = merge_turns([Segment(0, 1, "S", "a"), Segment(4.5, 5, "S", "b")])
+    assert [t.text for t in gap] == ["a", "b"]
+    edge = merge_turns([Segment(0, 1, "S", "a"), Segment(4.0, 5, "S", "b")])
+    assert [t.text for t in edge] == ["a b"]
+    cue = merge_turns([Segment(0, 1, "S", "a"), Segment(1.2, 1.5, None, "cough", "cue"), Segment(1.6, 2, "S", "b")])
+    assert [(t.kind, t.text) for t in cue] == [("speech", "a"), ("cue", "cough"), ("speech", "b")]
+    none = merge_turns([Segment(0, 1, None, "a"), Segment(1.2, 2, None, "b")])
+    assert [(t.speaker, t.text) for t in none] == [(None, "a"), (None, "b")]
+    other = merge_turns([Segment(0, 1, "S1", "a"), Segment(1.2, 2, "S2", "b")])
+    assert [t.speaker for t in other] == ["S1", "S2"]
+
+
+def test_merged_end_is_the_latest_end():
+    turns = merge_turns([Segment(1.0, 10.0, "S", "a"), Segment(2.0, 5.0, "S", "b")])
+    assert len(turns) == 1 and turns[0].end == 10.0
+
+
+def test_no_text_lost_or_duplicated_across_sections_speakers_cues_and_none_speaker():
+    segs = []
+    t = 0.0
+    for i in range(40):
+        speaker = ["Speaker 1", "Speaker 2", None][(i // 6) % 3]
+        kind = "cue" if i % 7 == 3 else "speech"
+        segs.append(Segment(t, t + 20.0, None if kind == "cue" else speaker, f"tok{i:02d}x", kind))
+        t += 22.0 if i % 5 else 2.0
+    agenda = [{"start": 0, "title": "A"}, {"start": 120, "title": "B"}, {"start": 470, "title": "C"}]
+    html = render_page(Transcript("x", segs), "X", agenda, "2026-12-17")
+    sections = section_texts(html)
+    starts = {"A": (0, 120), "B": (120, 470), "C": (470, float("inf"))}
+    for seg in segs:
+        shown = f"[{seg.text}]" if seg.kind == "cue" else seg.text
+        assert html.count(shown) == 1, shown
+        title = next(k for k, (lo, hi) in starts.items() if lo <= seg.start < hi)
+        assert shown in sections[title], (shown, title)
+
+
+def test_unsorted_agenda_is_sorted_and_keeps_every_title():
+    turns = merge_turns(sample().segments)
+    agenda = [{"start": 600, "title": "Item 2"}, {"start": 0, "title": "Item 1"}]
+    sections = build_sections(turns, agenda)
+    assert [s.title for s in sections] == ["Item 1", "Item 2"]
+    assert [x.text for x in sections[1].turns] == ["Item <two> & more."]
+
+
+def test_empty_transcript_renders_visible_message_not_empty_list():
+    html = render_page(Transcript("x", []), "X", [], "2026-12-17")
+    assert "No speech was recognised in this recording." in html
+    assert "<ol>" not in html
+    p = Probe()
+    p.feed(html)
+    assert p.h1 == 1 and p.main_id == "main"
+
+
+def test_page_reflows_and_main_is_focusable_target_of_skip_link():
+    html = render_page(sample(), "X", [], "2026-12-17")
+    assert "overflow-wrap: anywhere" in html
+    assert '<main id="main" tabindex="-1">' in html
+
+
+def test_none_speaker_turn_renders_without_label_and_part_note_is_shown():
+    t = Transcript("x", [Segment(1.0, 2.0, None, "Unlabelled words.")],
+                   notes=["Part 2: speaker labels were dropped by the model."])
+    html = render_page(t, "X", [], "2026-12-17")
+    assert "Part 2: speaker labels were dropped by the model." in html
+    assert "<strong>" not in html and "Unlabelled words." in html
+
+
+def test_fmt_clock_edge_cases():
+    assert fmt_clock(0) == "00:00:00"
+    assert fmt_clock(59.9) == "00:00:59"
+    assert fmt_clock(3599.99) == "00:59:59"
+    assert fmt_clock(3600) == "01:00:00"
+    assert fmt_clock(36000 + 61) == "10:01:01"
