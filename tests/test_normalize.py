@@ -37,7 +37,7 @@ def test_openai_verbose_offsets_segments():
 
 def test_openai_json_is_one_untimed_blob_per_part():
     segs = from_openai_json({"text": "All of it."}, part(start=600.0, end=1200.0))
-    assert segs == [Segment(600.0, 1200.0, None, "All of it.")]
+    assert segs == [Segment(600.0, 1200.0, None, "All of it.", timed=False)]
 
 
 def test_openai_diarized_keeps_speaker_letters():
@@ -58,7 +58,7 @@ def test_deepgram_utterances_with_one_based_speakers():
 
 def test_deepgram_without_utterances_falls_back_to_transcript():
     raw = {"results": {"channels": [{"alternatives": [{"transcript": "Only text."}]}]}}
-    assert from_deepgram(raw, part(end=60.0)) == [Segment(0.0, 60.0, None, "Only text.")]
+    assert from_deepgram(raw, part(end=60.0)) == [Segment(0.0, 60.0, None, "Only text.", timed=False)]
 
 
 def test_openrouter_stt_segments_and_audio_event_cues():
@@ -119,14 +119,14 @@ def test_normalize_single_part_has_no_speaker_warning():
 def test_gemini_text_without_stamps_keeps_all_text_and_notes_it():
     notes: list[str] = []
     segs = from_gemini_text("Chair: hello\nMember: hi", part(start=600.0, end=900.0), notes)
-    assert segs == [Segment(600.0, 900.0, None, "Chair: hello\nMember: hi")]
+    assert segs == [Segment(600.0, 900.0, None, "Chair: hello\nMember: hi", timed=False)]
     assert len(notes) == 1
     assert "timestamps" in notes[0] and "part 1" in notes[0].lower()
 
 
 def test_gemini_text_without_stamps_works_without_notes_argument():
     segs = from_gemini_text("Chair: hello", part(end=60.0))
-    assert segs == [Segment(0.0, 60.0, None, "Chair: hello")]
+    assert segs == [Segment(0.0, 60.0, None, "Chair: hello", timed=False)]
 
 
 def test_gemini_text_keeps_lines_before_first_stamp():
@@ -149,7 +149,7 @@ def test_gemini_text_strips_code_fences():
 def test_gemini_text_fence_only_wrapping_unstamped_text_still_falls_back():
     notes: list[str] = []
     segs = from_gemini_text("```\nplain words\n```", part(end=60.0), notes)
-    assert segs == [Segment(0.0, 60.0, None, "plain words")]
+    assert segs == [Segment(0.0, 60.0, None, "plain words", timed=False)]
     assert notes
 
 
@@ -193,7 +193,7 @@ def test_gemini_text_clock_time_in_body_is_not_a_speaker():
 def test_gemini_raw_passes_notes_through():
     notes: list[str] = []
     raw = {"output": [{"content": [{"type": "output_text", "text": "no stamps here"}]}]}
-    assert from_gemini_raw(raw, part(end=60.0), notes) == [Segment(0.0, 60.0, None, "no stamps here")]
+    assert from_gemini_raw(raw, part(end=60.0), notes) == [Segment(0.0, 60.0, None, "no stamps here", timed=False)]
     assert notes
 
 
@@ -361,3 +361,12 @@ def test_normalize_whisper_without_segments_also_notes_missing_timestamps():
 
     t = normalize(CONTENDERS["whisper-1"], [(part(), {"text": "Only text."})])
     assert t.notes == [NO_TIMESTAMPS_NOTE]
+
+
+def test_whisper_segments_are_timed_and_untimed_fallback_blocks_are_not():
+    from asr_pilot.normalize import from_openai_verbose
+
+    timed = from_openai_verbose({"segments": [{"start": 1.0, "end": 2.0, "text": "Hi."}]}, part())
+    assert [s.timed for s in timed] == [True]
+    blob = from_openai_verbose({"text": "No timing here."}, part(start=600.0, end=1200.0))
+    assert [s.timed for s in blob] == [False]

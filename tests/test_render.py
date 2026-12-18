@@ -266,3 +266,44 @@ def test_page_shows_the_no_timestamps_note_and_stamps_each_block_at_part_start()
     aside = html.split("<aside", 1)[1].split("</aside>", 1)[0]
     assert htmllib.escape(NO_TIMESTAMPS_NOTE) in aside  # in the notice at the top, before any stamp
     assert '<time datetime="PT0H10M0S">00:10:00</time>' in html
+
+
+AGENDA = [
+    {"start": 0, "title": "1. Minutes"},
+    {"start": 3119.4, "title": "4. Benchmarking"},
+    {"start": 5544.3, "title": "5. SAIF Annual Review"},
+    {"start": 6458.0, "title": "6. Forward Calendar"},
+]
+
+
+def test_untimed_transcript_with_agenda_gets_part_headings_and_never_an_agenda_title():
+    t = Transcript("gpt-transcribe", [
+        Segment(5429.0, 6028.0, None, "Block with benchmarking and SAIF.", timed=False),
+        Segment(6028.0, 6628.0, None, "Block before item six.", timed=False),
+    ])
+    html = render_page(t, "GPT Transcribe", AGENDA, "2026-12-17")
+    body = html.split("<main", 1)[1]
+    assert re.findall(r"<h2 id=\"s\d+\">(.*?)</h2>", body) == [
+        "Part starting at 01:30:29", "Part starting at 01:40:28"]
+    for entry in AGENDA:
+        assert entry["title"] not in html
+    assert "Opening" not in html
+
+
+def test_timed_transcript_with_agenda_keeps_agenda_headings():
+    t = Transcript("whisper-1", [
+        Segment(10.0, 12.0, None, "Minutes."),
+        Segment(5600.0, 5610.0, None, "SAIF."),
+    ])
+    body = render_page(t, "Whisper", AGENDA, "2026-12-17").split("<main", 1)[1]
+    assert re.findall(r"<h2 id=\"s\d+\">(.*?)</h2>", body) == ["1. Minutes", "5. SAIF Annual Review"]
+
+
+def test_mixed_timed_and_untimed_segments_are_ordered_and_each_kind_keeps_its_own_heading():
+    t = Transcript("gemini-3-5-flash", [
+        Segment(0.0, 600.0, None, "Untimed first part.", timed=False),
+        Segment(3200.0, 3210.0, "Chair", "Benchmarking starts."),
+    ])
+    body = render_page(t, "Gemini", AGENDA, "2026-12-17").split("<main", 1)[1]
+    assert re.findall(r"<h2 id=\"s\d+\">(.*?)</h2>", body) == ["Part starting at 00:00:00", "4. Benchmarking"]
+    assert len(set(re.findall(r'<h2 id="(s\d+)"', body))) == 2

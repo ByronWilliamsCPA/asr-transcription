@@ -32,6 +32,14 @@ def test_transcript_round_trip():
     assert Transcript.from_dict(json.loads(json.dumps(t.to_dict()))) == t
 
 
+def test_segment_timed_flag_round_trips_and_defaults_to_timed():
+    assert Segment(0.0, 1.0, None, "x").timed is True
+    t = Transcript("gpt-transcribe", [Segment(600.0, 1200.0, None, "blob", timed=False)])
+    assert Transcript.from_dict(json.loads(json.dumps(t.to_dict()))) == t
+    old = {"contender_id": "x", "segments": [{"start": 0.0, "end": 1.0, "speaker": None, "text": "a", "kind": "speech"}]}
+    assert Transcript.from_dict(old).segments[0].timed is True
+
+
 def test_load_hints_skips_comments_blanks_and_unsafe(tmp_path):
     f = tmp_path / "k.txt"
     f.write_text("# c\nOPERF\n\nbad<term>\nprivate equity\n")
