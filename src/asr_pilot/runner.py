@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,36 @@ from .vendors import CALLERS, ApiError, with_retries
 def _log(path: Path, record: dict) -> None:
     with path.open("a") as fh:
         fh.write(json.dumps(record) + "\n")
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def _meta_for(c: Contender, part: Part, parts_mode: str) -> dict:
+    return {"parts_mode": parts_mode, "start": part.start, "end": part.end,
+            "name": part.path.name, "contender": c.id}
+
+
+def _load_cached(raw_path: Path, meta_path: Path, expected: dict) -> dict | None:
+    """The cached raw response, only if its sidecar matches this part; any problem is a miss."""
+    try:
+        if json.loads(meta_path.read_text()) != expected:
+            return None
+        raw = json.loads(raw_path.read_text())
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _previous_run_fell_back(out_dir: Path) -> bool:
+    try:
+        summary = json.loads((out_dir / "summary.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(summary, dict) and summary.get("fallback") is True and summary.get("parts_mode") == "chunks"
 
 
 def _reported_cost(raws: list[dict]) -> float | None:
@@ -45,13 +76,19 @@ def run_contender(
     raws: list[dict] = []
     for part in parts:
         raw_path = raw_dir / f"part-{part.index:03d}.json"
-        if raw_path.exists() and not force:
+        meta_path = raw_dir / f"part-{part.index:03d}.meta.json"
+        expected = _meta_for(c, part, parts_mode)
+        cached = None if force else _load_cached(raw_path, meta_path, expected)
+        if cached is not None:
             _log(log_path, {"contender": c.id, "part": part.index, "cached": True})
-            raws.append(json.loads(raw_path.read_text()))
+            raws.append(cached)
             continue
         t0 = time.monotonic()
         raw = with_retries(lambda p=part: caller(client, key, c, p, hints), sleep=sleep)
-        raw_path.write_text(json.dumps(raw))
+        # The sidecar is written last, so a crash between the two leaves a raw file that reads as a miss.
+        meta_path.unlink(missing_ok=True)
+        _write_atomic(raw_path, json.dumps(raw))
+        _write_atomic(meta_path, json.dumps(expected))
         _log(log_path, {"contender": c.id, "part": part.index, "cached": False,
                         "seconds": round(time.monotonic() - t0, 2),
                         "audio_seconds": round(part.end - part.start, 2)})
@@ -68,7 +105,7 @@ def run_contender(
         "estimated_cost_usd": None if c.price_per_min is None else round(minutes * c.price_per_min, 4),
         "reported_cost_usd": _reported_cost(raws),
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    _write_atomic(out_dir / "summary.json", json.dumps(summary, indent=2))
     return raws
 
 
@@ -86,13 +123,16 @@ def run_with_fallback(
 ) -> list[dict]:
     """Whole-file contenders retry as chunks when the vendor times out (HTTP 504 or read timeout)."""
     if c.mode == "whole" and chunk_parts is not None:
-        try:
-            return run_contender(c, primary_parts, key, hints, out_dir, client,
-                                 parts_mode="whole", force=force, sleep=sleep)
-        except (ApiError, httpx.ReadTimeout) as exc:
-            if isinstance(exc, ApiError) and exc.status_code != 504:
-                raise
-            _log(out_dir / "run.log", {"contender": c.id, "event": "fallback_to_chunks"})
+        # A previous run already fell back: do not repeat the failed whole-file call (force opts back in).
+        if force or not _previous_run_fell_back(out_dir):
+            try:
+                return run_contender(c, primary_parts, key, hints, out_dir, client,
+                                     parts_mode="whole", force=force, sleep=sleep)
+            except (ApiError, httpx.ReadTimeout) as exc:
+                if isinstance(exc, ApiError) and exc.status_code != 504:
+                    raise
+                reason = exc.status_code if isinstance(exc, ApiError) else "ReadTimeout"
+                _log(out_dir / "run.log", {"contender": c.id, "event": "fallback_to_chunks", "reason": reason})
         return run_contender(c, chunk_parts, key, hints, out_dir, client,
                              parts_mode="chunks", fallback=True, force=force, sleep=sleep)
     return run_contender(c, primary_parts, key, hints, out_dir, client,

@@ -1,10 +1,12 @@
 import json
 
 import httpx
+import pytest
 
 from asr_pilot.audio import Part
 from asr_pilot.contenders import CONTENDERS
 from asr_pilot.runner import run_contender, run_with_fallback
+from asr_pilot.vendors import ApiError
 
 
 def make_parts(tmp_path, n=2):
@@ -36,8 +38,10 @@ def test_run_writes_raw_log_and_summary_without_the_key(tmp_path):
     summary = json.loads((out / "summary.json").read_text())
     assert summary["parts_mode"] == "chunks" and summary["audio_minutes"] == 20.0
     assert summary["estimated_cost_usd"] == 0.12
-    for name in ("run.log", "summary.json"):
-        assert key not in (out / name).read_text()
+    files = [f for f in out.rglob("*") if f.is_file()]
+    assert {f.name for f in files} >= {"part-000.json", "part-000.meta.json", "run.log", "summary.json"}
+    for f in files:
+        assert key not in f.read_text(), f
 
 
 def test_second_run_uses_the_cache(tmp_path):
@@ -67,3 +71,135 @@ def test_deepgram_504_falls_back_to_chunks(tmp_path):
     summary = json.loads((out / "summary.json").read_text())
     assert summary["parts_mode"] == "chunks" and summary["fallback"] is True
     assert len(calls) == 3  # one failed whole-file call, then two chunk calls
+
+
+def scripted_client(script):
+    """script(call_number, request) -> httpx.Response, or raises."""
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return script(len(calls), request)
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), calls
+
+
+def test_failure_with_the_key_in_the_error_body_writes_no_key(tmp_path):
+    key = "sk-secret-123"
+
+    def script(n, request):
+        if n == 1:
+            return httpx.Response(200, json={"text": "ok"})
+        return httpx.Response(400, text=f"Incorrect API key provided: {key}")
+
+    client, _ = scripted_client(script)
+    out = tmp_path / "out"
+    with pytest.raises(ApiError):
+        run_contender(CONTENDERS["whisper-1"], make_parts(tmp_path), key, [], out, client, parts_mode="chunks")
+    files = [f for f in out.rglob("*") if f.is_file()]
+    assert files
+    for f in files:
+        assert key not in f.read_text(), f
+
+
+def test_each_raw_file_has_a_matching_sidecar_and_no_tmp_files(tmp_path):
+    client, _ = counting_client([(200, {"text": "hi"})])
+    out = tmp_path / "out"
+    parts = make_parts(tmp_path)
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
+    meta = json.loads((out / "raw" / "part-001.meta.json").read_text())
+    assert meta == {"parts_mode": "chunks", "start": 600.0, "end": 1200.0,
+                    "name": "c1.mp3", "contender": "whisper-1"}
+    assert not list(out.rglob("*.tmp"))
+
+
+def test_raw_file_without_sidecar_is_a_cache_miss(tmp_path):
+    client, calls = counting_client([(200, {"text": "fresh"})])
+    out = tmp_path / "out"
+    (out / "raw").mkdir(parents=True)
+    (out / "raw" / "part-000.json").write_text(json.dumps({"text": "stale"}))
+    raws = run_contender(CONTENDERS["whisper-1"], make_parts(tmp_path, 1), "k", [], out, client,
+                         parts_mode="chunks")
+    assert raws == [{"text": "fresh"}] and len(calls) == 1
+    assert (out / "raw" / "part-000.meta.json").exists()
+
+
+@pytest.mark.parametrize("damage", ["corrupt_raw", "corrupt_meta", "other_mode"])
+def test_unreadable_or_mismatched_cache_is_a_miss(tmp_path, damage):
+    client, calls = counting_client([(200, {"text": "hi"})])
+    out = tmp_path / "out"
+    parts = make_parts(tmp_path, 1)
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
+    if damage == "corrupt_raw":
+        (out / "raw" / "part-000.json").write_text("{not json")
+    elif damage == "corrupt_meta":
+        (out / "raw" / "part-000.meta.json").write_text("")
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client,
+                  parts_mode="whole" if damage == "other_mode" else "chunks")
+    assert len(calls) == 2
+
+
+def test_error_shaped_200_is_not_cached(tmp_path):
+    client, _ = counting_client([(200, {"error": {"message": "overloaded"}})])
+    out = tmp_path / "out"
+    with pytest.raises(ApiError):
+        run_contender(CONTENDERS["whisper-1"], make_parts(tmp_path, 1), "k", [], out, client,
+                      parts_mode="chunks", sleep=lambda s: None)
+    assert not list((out / "raw").glob("part-*"))
+
+
+def test_rerun_after_fallback_reuses_chunks_and_skips_whole(tmp_path):
+    def script(n, request):
+        if n == 1:
+            return httpx.Response(504, json={"err": "timeout"})
+        return httpx.Response(200, json={"results": {"call": n}})
+
+    client, calls = scripted_client(script)
+    out = tmp_path / "out"
+    whole_file = tmp_path / "whole.mp3"
+    whole_file.write_bytes(b"ID3whole")
+    whole = [Part(0, 0.0, 1200.0, whole_file)]
+    chunks = make_parts(tmp_path, 2)
+    dg = CONTENDERS["deepgram-nova-3"]
+    first = run_with_fallback(dg, whole, chunks, "k", [], out, client, sleep=lambda s: None)
+    assert len(calls) == 3
+    second = run_with_fallback(dg, whole, chunks, "k", [], out, client, sleep=lambda s: None)
+    assert len(calls) == 3  # no whole-file call, no chunk calls
+    assert second == first == [{"results": {"call": 2}}, {"results": {"call": 3}}]
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["parts_mode"] == "chunks" and summary["fallback"] is True and summary["parts"] == 2
+
+
+def test_fallback_logs_its_reason(tmp_path):
+    client, _ = counting_client([(504, {"err": "timeout"}), (200, {"results": {}})])
+    out = tmp_path / "out"
+    run_with_fallback(CONTENDERS["deepgram-nova-3"], make_parts(tmp_path, 1), make_parts(tmp_path, 2),
+                      "k", [], out, client, sleep=lambda s: None)
+    records = [json.loads(line) for line in (out / "run.log").read_text().splitlines()]
+    assert {"event": "fallback_to_chunks", "reason": 504, "contender": "deepgram-nova-3"} in records
+
+
+def test_read_timeout_also_falls_back_to_chunks(tmp_path):
+    def script(n, request):
+        if n == 1:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(200, json={"results": {}})
+
+    client, calls = scripted_client(script)
+    out = tmp_path / "out"
+    run_with_fallback(CONTENDERS["deepgram-nova-3"], make_parts(tmp_path, 1), make_parts(tmp_path, 2),
+                      "k", [], out, client, sleep=lambda s: None)
+    assert len(calls) == 3
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["parts_mode"] == "chunks" and summary["fallback"] is True
+    records = [json.loads(line) for line in (out / "run.log").read_text().splitlines()]
+    assert any(r.get("reason") == "ReadTimeout" for r in records)
+
+
+def test_a_400_does_not_fall_back(tmp_path):
+    client, calls = counting_client([(400, {"err": "bad"})])
+    out = tmp_path / "out"
+    with pytest.raises(ApiError) as exc:
+        run_with_fallback(CONTENDERS["deepgram-nova-3"], make_parts(tmp_path, 1), make_parts(tmp_path, 2),
+                          "k", [], out, client, sleep=lambda s: None)
+    assert exc.value.status_code == 400 and len(calls) == 1

@@ -37,9 +37,21 @@ class ApiError(RuntimeError):
 
 
 def _check(response: httpx.Response) -> dict:
+    """Return the JSON object body, or raise ApiError for HTTP errors and error-shaped 200 bodies."""
     if response.status_code >= 400:
         raise ApiError(response.status_code, response.text[:500])
-    return response.json()
+    try:
+        body = response.json()
+    except ValueError:
+        raise ApiError(response.status_code, f"non-JSON response body: {response.text[:200]}") from None
+    if not isinstance(body, dict):
+        raise ApiError(response.status_code, f"response body is not a JSON object: {response.text[:200]}")
+    # #ASSUME: a failed generation can arrive as HTTP 200 with a top-level "error" object or a
+    # Responses API "status" of failed/incomplete; successful bodies carry neither.
+    # #VERIFY: Task 8 smoke test (check a real success body for stray "error"/"status" fields).
+    if isinstance(body.get("error"), dict) or body.get("status") in {"failed", "incomplete"}:
+        raise ApiError(response.status_code, f"error-shaped response body: {response.text[:400]}")
+    return body
 
 
 def _b64(part: Part) -> str:
