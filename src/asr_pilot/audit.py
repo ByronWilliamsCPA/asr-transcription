@@ -63,6 +63,9 @@ def summarize_axe(axe: dict) -> dict:
 
 
 def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
+    # Lighthouse runs from a throwaway cwd, so every path handed to a subprocess must be absolute;
+    # `--root` defaults to ".", which would otherwise resolve against that temp dir.
+    root, html_path, out_dir = root.resolve(), html_path.resolve(), out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     # Remove old results first so a failed re-audit cannot leave stale numbers that build_report
     # would show as current.
@@ -75,7 +78,7 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
     # Node and Chrome never need the vendor keys, so they are not handed to those processes.
     env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES}
     env["CHROME_PATH"] = chrome
-    lh_path = (out_dir / "lighthouse.json").resolve()  # absolute: Lighthouse runs from another cwd
+    lh_path = out_dir / "lighthouse.json"
     # Verified in the Task 8 smoke run: under WSL, Chrome writes C:\\Users\\...\\lighthouse.* temp dirs (they can
     # hold page text) into its cwd. Run it from a throwaway directory, not the repo root and not the
     # served directory, so nothing lands in the project or becomes reachable over HTTP.
@@ -87,7 +90,7 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
             check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS, cwd=scratch,
         )
     subprocess.run(
-        ["node", str(root / "scoring" / "axe_audit.mjs"), str(html_path.resolve()), str(out_dir / "axe.json")],
+        ["node", str(root / "scoring" / "axe_audit.mjs"), str(html_path), str(out_dir / "axe.json")],
         check=True, env=env, capture_output=True, text=True, timeout=AUDIT_TIMEOUT_SECONDS, cwd=root,
     )
     summary = {

@@ -339,7 +339,10 @@ def test_normalize_gpt_transcribe_notes_that_the_vendor_returned_no_timestamps()
     t = normalize(c, raws)
     assert [s.start for s in t.segments] == [0.0, 600.0]
     assert t.notes == [NO_TIMESTAMPS_NOTE]  # once per transcript, not once per part
-    assert "no timestamps" in NO_TIMESTAMPS_NOTE and "start" in NO_TIMESTAMPS_NOTE
+    assert NO_TIMESTAMPS_NOTE == (
+        "For some or all parts the vendor returned no timestamps; those parts are shown as one block "
+        "stamped with the part start time."
+    )
     assert "\u2014" not in NO_TIMESTAMPS_NOTE
 
 
