@@ -425,10 +425,57 @@ def _contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+_COLOUR_PROPERTY = re.compile(
+    r"^(color|background(-color)?|border(-[a-z]+)*|outline(-color)?|text-decoration(-color)?|"
+    r"box-shadow|text-shadow|fill|stroke|caret-color|accent-color)$")
+_COLOUR_FUNCTION = re.compile(r"\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(", re.I)
+# Words that legitimately appear in colour-bearing properties and are not colours. Any other word there
+# (red, white, transparent, currentcolor, ...) is treated as an unchecked named colour.
+_NON_COLOUR_WORDS = {"solid", "dashed", "dotted", "double", "none", "thin", "medium", "thick", "inset",
+                     "outset", "groove", "ridge", "hidden"}
+
+
+def _css_colours(css: str) -> set[str]:
+    """Every colour in the CSS as a 6-digit hex, failing on any form this test cannot evaluate.
+
+    Catches 3/4/6/8-digit hex, rgb()/rgba()/hsl() and the other colour functions, and named colours
+    (any unrecognised word in a colour-bearing property). All pairs are later tested against white,
+    the only background in the template.
+    """
+    found: set[str] = set()
+    for prop, value in re.findall(r"([a-z-]+)\s*:\s*([^;}]+)", css):
+        if not _COLOUR_PROPERTY.match(prop):
+            continue
+        assert not _COLOUR_FUNCTION.search(value), f"{prop}: {value} uses a colour function, not tested"
+        for token in re.findall(r"[#\w.%-]+", value):
+            if token.startswith("#"):
+                digits = token[1:]
+                assert re.fullmatch(r"[0-9a-fA-F]+", digits) and len(digits) in (3, 6), \
+                    f"{prop}: {token} is not a 3 or 6 digit hex colour (alpha colours are not tested)"
+                if len(digits) == 3:
+                    digits = "".join(ch * 2 for ch in digits)
+                found.add("#" + digits.lower())
+            elif not re.match(r"[-.\d]", token):
+                assert token.lower() in _NON_COLOUR_WORDS, f"{prop}: {token} may be a named colour, not tested"
+    return found
+
+
+def test_css_colour_scan_catches_every_colour_form():
+    assert _css_colours("a { color: #abc; border: 1px solid #1A1A1A }") == {"#aabbcc", "#1a1a1a"}
+    for bad in ("color: red", "background: white", "color: rgb(0, 0, 0)", "color: rgba(0,0,0,.5)",
+                "color: hsl(0 0% 0%)", "outline: 3px solid transparent", "color: currentColor",
+                "color: #12345678", "color: #abcd", "border-bottom: 1px solid Tomato"):
+        try:
+            _css_colours("a { " + bad + " }")
+        except AssertionError:
+            continue
+        raise AssertionError(f"{bad!r} slipped past the colour scan")
+
+
 def test_every_css_colour_meets_text_contrast_on_the_white_page_background():
     css = re.search(r"<style>(.*?)</style>", render_page(sample(), "X", [], "2026-12-17"), re.S).group(1)
     assert "background: #ffffff" in css
-    colours = set(re.findall(r"#[0-9a-fA-F]{6}\b", css)) - {"#ffffff"}
+    colours = _css_colours(css) - {"#ffffff"}
     assert colours == {"#1a1a1a", "#3d3d3d", "#0b4f9c", "#767676"}
     for colour in colours:
         assert _contrast(colour, "#ffffff") >= 4.5, colour

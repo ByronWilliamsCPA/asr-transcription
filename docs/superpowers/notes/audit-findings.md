@@ -3,7 +3,7 @@
 Scope: the four contenders that have results (whisper-1, gpt-transcribe, gpt-4o-transcribe-diarize,
 deepgram-nova-3). gemini-3-5-flash and elevenlabs-scribe-v2 are blocked by OpenRouter billing (HTTP 402)
 and have no transcript page, so they were not built or audited. `audit all` prints `skipped: no
-transcript.html` for them and exits 0; the report lists them under "Contenders not run".
+transcript.html` for them and exits 0; the report lists them under "Contenders without results".
 
 ## Tool results (after the template fix, pages rebuilt and re-audited)
 
@@ -45,8 +45,8 @@ calculation now runs in `tests/test_render.py` against the CSS in `TEMPLATE`.
   headings in order (h1, then h2 for Contents and each section), a skip link as the first focusable
   element targeting `<main id="main" tabindex="-1">`, `header`, `nav` (labelled), `main`, labelled
   `section` elements, and a `<time datetime>` on every turn. Counts per page: one h1 and one lang on all four.
-- Focus (2.4.7, 2.4.11): `:focus-visible` gives a 3 px outline with an offset; nothing is sticky or fixed,
-  so focus cannot be obscured.
+- Focus (2.4.7): `:focus-visible` gives a 3 px outline with an offset; nothing is sticky or fixed, so focus
+  should not be obscured. (SC 2.4.11 Focus Not Obscured is WCAG 2.2, informative only: the pilot targets 2.1 AA.)
 
 ## Template change
 
@@ -60,7 +60,29 @@ seen failing: `test_complementary_notice_is_a_top_level_landmark`, and
 
 ## Report change
 
-`build_report` now adds a "Contenders not run" section listing contenders without results, so a partial
+`build_report` now adds a "Contenders without results" section listing contenders without results, marked "attempted" (a `raw/` directory exists) or "not attempted", so a partial
 run is visible in `REPORT.md` instead of the missing columns being silent. Tests:
-`test_report_lists_contenders_without_results_as_not_run`,
+`test_report_distinguishes_attempted_from_never_attempted_contenders`,
 `test_report_has_no_not_run_section_when_every_contender_ran`.
+
+## Not covered by automation
+
+"Lighthouse 100 and 0 axe violations" is not a compliance claim. It means the automated rules that exist
+found nothing in these four pages; it says nothing about the criteria below, which need a human or a real
+browser. No output of this pilot can be certified as WCAG 2.1 AA compliant.
+
+- The axe run uses only the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` tags. Best-practice rules such as
+  `region` and `landmark-*` are not run. The `<aside>` move (see "Template change") was made from reading
+  the markup and was not confirmed by a best-practice run.
+- Transcript accuracy and equivalence (SC 1.2.1): whether the text presents the same information as the
+  audio. Needs a human reader against the recording.
+- Speaker identification and heading structure (SC 1.3.1): whether speakers are attributed correctly and
+  whether the section headings reflect the real agenda. Tools only check that the markup is well formed.
+- Heading and label quality (SC 2.4.6): whether headings and labels describe their topic or purpose.
+- Language of parts (SC 3.1.2): not checked; the page declares `lang="en"` and any passage in another
+  language is not marked up.
+- Reflow (SC 1.4.10) and text spacing (SC 1.4.12): verified only by reading the CSS. Not tested in a real
+  browser at 320 px width or with user-overridden text spacing.
+- Screen-reader reading order and announcements: not tested with any screen reader.
+- Keyboard focus appearance in a real browser: the outline is defined in CSS and its contrast computed, but
+  focus order and visibility were not exercised by hand.
