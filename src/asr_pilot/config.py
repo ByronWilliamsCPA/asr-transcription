@@ -24,10 +24,10 @@ def _lines(path: Path) -> list[str]:
     return out
 
 
-def load_hints(path: Path) -> list[str]:
+def load_hints(path: Path, limit: int = MAX_HINTS) -> list[str]:
     """Hint terms sent to the models. Unsafe characters are dropped (OpenAI
-    rejects the whole request for < > or line breaks); capped for Deepgram."""
-    return [t for t in _lines(path) if not (_UNSAFE & set(t))][:MAX_HINTS]
+    rejects the whole request for < > or line breaks); capped at `limit`."""
+    return [t for t in _lines(path) if not (_UNSAFE & set(t))][:limit]
 
 
 def load_terms(path: Path) -> list[str]:

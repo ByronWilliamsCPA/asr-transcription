@@ -204,7 +204,9 @@ def test_build_report_has_caveat_tables_and_excerpts(tmp_path):
     section, rest = section.split("\n## ", 1)
     assert "- Deepgram Nova-3 (deepgram-nova-3): not attempted" in section
     assert "deepgram" not in (head + rest).lower()
-    assert text.lower().count("deepgram") == 2  # the label and the id on its one line in that section
+    # the label and the id on the one line per Deepgram contender in that section
+    assert "- Deepgram Nova-3 (board-book key terms) (deepgram-nova-3-book): not attempted" in section
+    assert text.lower().count("deepgram") == 4
     assert "\u2014" not in text
 
 

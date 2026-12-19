@@ -5,7 +5,7 @@ from asr_pilot.contenders import CONTENDERS, KEY_FOR_VENDOR
 from asr_pilot.schema import Segment, Transcript
 
 
-def test_six_contenders_with_expected_ids():
+def test_seven_contenders_with_expected_ids():
     assert list(CONTENDERS) == [
         "whisper-1",
         "gpt-transcribe",
@@ -13,6 +13,7 @@ def test_six_contenders_with_expected_ids():
         "deepgram-nova-3",
         "gemini-3-5-flash",
         "elevenlabs-scribe-v2",
+        "deepgram-nova-3-book",
     ]
 
 
@@ -77,4 +78,5 @@ def test_contender_prices_match_the_vendor_pages_checked_on_2026_12_17():
         "deepgram-nova-3": 0.0056,
         "gemini-3-5-flash": None,
         "elevenlabs-scribe-v2": 0.0037,
+        "deepgram-nova-3-book": 0.0056,  # same call as deepgram-nova-3, so the same estimate
     }
