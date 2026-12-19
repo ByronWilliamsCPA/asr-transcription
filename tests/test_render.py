@@ -381,3 +381,54 @@ def test_end_boundary_is_taken_from_timed_segments_only(monkeypatch):
     ])
     render_page(t, "Gemini", [], "2026-12-17")
     assert seen == [10.0, 10.0]
+
+
+class LandmarkProbe(HTMLParser):
+    """Records the landmark elements an <aside> is nested inside."""
+
+    LANDMARKS = {"header", "nav", "main", "section", "footer", "aside"}
+
+    def __init__(self):
+        super().__init__()
+        self.stack: list[str] = []
+        self.aside_parents: list[list[str]] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "aside":
+            self.aside_parents.append([t for t in self.stack if t in self.LANDMARKS])
+        if tag not in {"meta", "br", "link", "img", "input"}:
+            self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in self.stack:
+            while self.stack.pop() != tag:
+                pass
+
+
+def test_complementary_notice_is_a_top_level_landmark():
+    # axe best-practice rule landmark-complementary-is-top-level: an aside inside <header> (a banner
+    # landmark) is nested in another landmark.
+    html = render_page(sample(), "X", [], "2026-12-17")
+    probe = LandmarkProbe()
+    probe.feed(html)
+    assert probe.aside_parents == [[]]
+
+
+def _luminance(hex_colour: str) -> float:
+    channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_every_css_colour_meets_text_contrast_on_the_white_page_background():
+    css = re.search(r"<style>(.*?)</style>", render_page(sample(), "X", [], "2026-12-17"), re.S).group(1)
+    assert "background: #ffffff" in css
+    colours = set(re.findall(r"#[0-9a-fA-F]{6}\b", css)) - {"#ffffff"}
+    assert colours == {"#1a1a1a", "#3d3d3d", "#0b4f9c", "#767676"}
+    for colour in colours:
+        assert _contrast(colour, "#ffffff") >= 4.5, colour

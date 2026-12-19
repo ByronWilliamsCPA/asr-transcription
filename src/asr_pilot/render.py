@@ -137,8 +137,8 @@ def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float =
     return [Section(f"s{i}", title, group) for i, (title, group) in enumerate(headings)]
 
 
-# #ASSUME: the CSS colours below (#1a1a1a, #3d3d3d, #0b4f9c on #ffffff; #767676 rule) meet WCAG 2.1 AA
-# contrast (4.5:1 text, 3:1 non-text). #VERIFY: Task 10 axe-core and Lighthouse audit of the rendered pages.
+# Contrast on the #ffffff background, computed in Task 10 and enforced by tests/test_render.py:
+# #1a1a1a 17.40:1, #3d3d3d 10.86:1, #0b4f9c 8.04:1, #767676 4.54:1 (all above 4.5:1 text, 3:1 non-text).
 TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -163,11 +163,11 @@ TEMPLATE = """<!DOCTYPE html>
 <a class="skip" href="#main">Skip to transcript</a>
 <header>
 <h1>{{ heading }}</h1>
+</header>
 <aside aria-label="About this draft">
 <p>This is a machine-generated draft transcript produced by {{ label }} on {{ generated_on }}. It has not been reviewed by a person and may contain errors in words, names and speaker labels.</p>
 {% for note in notes %}<p>{{ note }}</p>
 {% endfor %}</aside>
-</header>
 {% if sections %}<nav aria-label="Transcript sections">
 <h2>Contents</h2>
 <ol>
