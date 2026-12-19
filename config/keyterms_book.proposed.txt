@@ -1,0 +1,77 @@
+# One term per line. Lines starting with # are ignored.
+# PROPOSED key-term list for the Deepgram nova-3-book variant. Not wired into any contender.
+# It is config/keyterms_book.txt (51 terms, 240 estimated tokens, from the 2026-10-21 board book) plus
+# 18 standing terms mined from the 8 OIC board books of 2025-10-22 to 2026-09-02.
+# Total: 69 terms, 291 estimated tokens (limits: 100 terms, 500 tokens; target here: 400 tokens).
+# Added terms are listed after the original 51, highest priority first.
+# The five unboosted control terms from scoring/spot_terms.txt are NOT in this list.
+# Evidence and rationale: docs/superpowers/notes/standing-terms.md
+HFRI
+Alline Akintore
+Pia Wilson-Body
+Elmer Huh
+Kevin Olineck
+Scott Wickizer
+Albourne
+Ryan Lobdell
+Justin Deierling
+Raneen Jalajel
+Akintore
+Wilson-Body
+Olineck
+Wickizer
+Lobdell
+Deierling
+Jalajel
+Diversifying Strategies
+Aon
+OPERF
+SAIF
+PERS
+ACWI
+ODCE
+Elizabeth Steiner
+Equity Long Short
+NCREIF
+Rex Kim
+Tim Kane
+Burgiss
+Jamie McCreary
+Steiner
+McCreary
+Diversifying Strategies Portfolio
+Alternative Risk Premia
+Opportunity Portfolio
+Oregon Investment Council
+Tim Miller
+Louise Howard
+Brandon Patterson
+Stephen Kennedy
+basis points
+Russell 3000
+asset allocation
+private equity
+Discretionary Macro
+Bloomberg Aggregate
+Oregon State Treasury
+State Accident Insurance Fund
+Systematic Macro
+Oregon Public Employees Retirement Fund
+Meketa
+Mika Malone
+Aksia
+ACWI IMI
+NFI-ODCE
+Ashley Woeste
+Colin Bebee
+Paola Nealon
+Tad Fergusson
+Philip Larrieu
+EAFE
+CSF
+INV
+Bebee
+Nealon
+Woeste
+Fergusson
+Larrieu
