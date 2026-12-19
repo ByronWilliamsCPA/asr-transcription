@@ -4,7 +4,15 @@
 
 This is an interim report. Four of the six planned speech-to-text services ran on the full recording: OpenAI whisper-1, OpenAI gpt-transcribe, OpenAI gpt-4o-transcribe-diarize and Deepgram Nova-3. The other two, Google Gemini 3.5 Flash and ElevenLabs Scribe v2, are both reached through OpenRouter, and OpenRouter refused both requests with HTTP 402 (payment required) because the account balance was negative. They will be run once credit is added. Until then the ranking below is provisional: either missing service could change it.
 
-The recording is the Oregon Investment Council regular meeting of 21 October 2026, 7,224 seconds (about two hours) of audio. There is no human-checked reference transcript, so no word error rate was measured. The comparison is a reviewer's reading of the four transcripts, checked against the published minutes and agenda for names.
+The recording is the Oregon Investment Council regular meeting of 21 October 2026, 7,224 seconds (about two hours) of audio. There is no human-checked reference transcript, so no word error rate was measured. The comparison is a reviewer's reading of the four transcripts, checked against the published minutes and agenda for names. Nothing here is certified WCAG 2.1 AA (see Caveat).
+
+## Terms used in this report
+
+- **Diarize, diarization**: labelling who spoke. `gpt-4o-transcribe-diarize` is the OpenAI model that does it.
+- **Chunk**: a slice of about 10 minutes cut from the recording so each request fits the 25 MB upload limit. Three of the four contenders were sent 12 chunks (the "Parts" column below).
+- **Sound cue** ("cue"): a bracketed note of a non-speech sound, such as [gavel] or [applause]. The "Cues" column counts them.
+- **Lighthouse and axe**: automated accessibility checkers, run here on each transcript web page.
+- **SC 1.2.1 and G158**: the WCAG success criterion (1.2.1) and the WCAG technique (G158) about text alternatives for audio. G158 includes describing meaningful sounds, not only the words.
 
 ## Caveat
 
@@ -19,10 +27,10 @@ No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a te
 | OpenAI gpt-4o-transcribe-diarize | 12 | chunks | 120.41 | 2119.19 | 0.7224 | None | False |
 | Deepgram Nova-3 | 1 | whole | 120.41 | 17.2 | 0.6743 | None | False |
 
-## Contenders not run
+## Contenders without results
 
-- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): not run, no results
-- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): not run, no results
+- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): attempted, no results (see the status paragraph)
+- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): attempted, no results (see the status paragraph)
 
 ## Transcript statistics
 
@@ -384,14 +392,16 @@ Excerpts are copied from each service's output unchanged, with one exception: gp
 
 ## Reviewer scores (1 to 5, from scoring/rubric.md)
 
-Scores come from reading the transcripts, not from the statistics tables. Each one is backed by examples below and, in more detail, in `docs/superpowers/notes/scoring-evidence.md`. Times are hours:minutes:seconds into the recording. gpt-transcribe returned no timestamps, so its examples are located by matching text against the other three.
+Scores come from reading the transcripts, not from the statistics tables. Each one is backed by examples below and, in more detail, in `docs/superpowers/notes/scoring-evidence.md`. Times are hours:minutes:seconds into the recording. gpt-transcribe returned no timestamps, so its examples are located by matching text against the other three. "Right" and "wrong" for a name mean matching or differing from the published minutes and agenda; for ordinary words they mean agreeing or differing from the other transcripts. Nothing was checked against the audio.
 
-| Contender | Completeness | Speakers | Names and jargon | Sound cues | Readability | Notes |
-|---|---|---|---|---|---|---|
-| OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | One sentence looped three times at 01:33:22 to 01:33:48, replacing a passage it dropped; no speaker labels; many name and word errors |
-| OpenAI gpt-transcribe | 5 | 1 | 4 | 1 | 2 | Best wording and names, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
-| OpenAI gpt-4o-transcribe-diarize | 4 | 2 | 2 | 1 | 3 | Has turns and speaker letters, but letters restart every 10 minutes and swap within a part; weakest on names; long unpunctuated stretches |
-| Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | Only contender with speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words |
+| Contender | Completeness | Speakers | Names and jargon | Sound cues | Readability | Total (of 25) | Notes |
+|---|---|---|---|---|---|---|---|
+| OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | 10 | One sentence looped three times at 01:33:22 to 01:33:48, in place of a passage the other three have; no speaker labels; many name and word differences from the minutes |
+| OpenAI gpt-transcribe | 5 | 1 | 3 | 1 | 2 | 12 | Closest to the published minutes on names in the sampled passages, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
+| OpenAI gpt-4o-transcribe-diarize | 5 | 3 | 2 | 1 | 3 | 14 | Has turns and speaker letters, but letters restart every 10 minutes and swap within a part; most name differences from the minutes (it was sent no key terms); long unpunctuated stretches |
+| Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | 17 | Only contender with speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words |
+
+Four scores were re-read against the rubric anchors after a review, applying each anchor literally (three changed, one was kept): gpt-transcribe Names 4 to 3 (names are often wrong: Wickizer, Deierling, McCreary and Olineck are missed, "Allborn" appears three times and SAIF is written "SAFE" 11 times against 8); diarize Speakers 2 to 3 (labels exist but swap and restart, which is the 3 anchor word for word); diarize Completeness 4 to 5 (alignment found no difference from gpt-transcribe, which scores 5, so the one-point gap could not be justified; its garbled phrases are wrong words, not missing or added passages); gpt-transcribe Readability kept at 2 (see its note). The ordering of places 2 and 3 is within the margin of scorer judgment; see the Recommendation.
 
 Delivery (page structure, language, contrast, skip link, reflow) was scored by the automated audit and is not re-scored here: all four pages scored 100 in Lighthouse with no axe violations. Those tools cannot judge whether the words are right, who is speaking, or whether a 1,500-word paragraph is usable, which is why the scores above differ so much while the audit results are identical.
 
@@ -399,9 +409,9 @@ Delivery (page structure, language, contrast, skip link, reflow) was scored by t
 
 **OpenAI whisper-1**
 
-- Completeness 3. At 01:33:22, 01:33:38 and 01:33:48 the same sentence ("The fund was formed under 656. It's operationally controlled by the safe corporation...") appears three times. The other three services have one copy followed by a different sentence about governance ("the Oregon Investment Council formulates policy... INB 1001... 1002"), which whisper-1 dropped. At 00:48:58 it adds a phrase none of the others have ("to make sure that we're not, you know, we're not, you know"). At 00:01:20 it leaves out a microphone check ("is mic on? Can you hear me okay?") that the other three kept.
+- Completeness 3. At 01:33:22, 01:33:38 and 01:33:48 the same sentence ("The fund was formed under 656. It's operationally controlled by the safe corporation...") appears three times. The other three services have one copy followed by a different sentence about governance ("the Oregon Investment Council formulates policy... INB 1001... 1002"), which whisper-1 dropped. At 00:48:58 it has a phrase present only in whisper-1 and absent from the other three ("to make sure that we're not, you know, we're not, you know"); nothing was checked against the audio. At 00:01:20 it leaves out a microphone check ("is mic on? Can you hear me okay?") that the other three kept.
 - Speakers 1. No labels. Speaker changes are invisible: at 00:41:05 "Thank you for the questions." is followed at 00:41:10 by a different person with nothing to mark the change.
-- Names and jargon 2. The presenter Tim Kane is "Tim Cain" (00:01:20) and "Team Cain" (00:01:05); the chair, Akintore in the minutes, is "Akinfore" and "Aikentor"; the consultant Albourne is "Allborn" throughout; Wickizer is "Wickiser"; Jalajel is "Jalajul"; SAIF is "safe" or "SAFE". Ordinary words that change the meaning are also wrong: "capital marketing efficiencies" for "capital market inefficiencies" (00:02:39), "CPI plus agreement" for "CPI plus a premium" (01:20:26), "organs" for "Oregon's" (01:33:07), "SCIU" for "SEIU" (01:57:49). Correct: Lobdell, Kennedy, Steiner, McCreary, Patterson, Howard.
+- Names and jargon 2. The presenter Tim Kane is "Tim Cain" (00:01:20) and "Team Cain" (00:01:05); the chair, Akintore in the minutes, is "Akinfore" and "Aikentor"; the consultant Albourne is "Allborn" throughout; Wickizer is "Wickiser"; Jalajel is "Jalajul"; SAIF is "safe" or "SAFE". Ordinary words that change the meaning also differ from the other three services (and, for "SEIU", from the minutes): "capital marketing efficiencies" for "capital market inefficiencies" (00:02:39), "CPI plus agreement" for "CPI plus a premium" (01:20:26), "organs" for "Oregon's" (01:33:07), "SCIU" for "SEIU" (01:57:49). Matching the minutes: Lobdell, Kennedy, Steiner, McCreary, Patterson, Howard.
 - Sound cues 1. None.
 - Readability 3. Punctuated and lightly cleaned of false starts, with a timestamp every few seconds, but lines break mid-sentence (00:00:00 "did you all review" continues at 00:00:10 "the minutes from the last meeting?"), and there are 1,171 short lines with no grouping by speaker.
 
@@ -409,51 +419,52 @@ Delivery (page structure, language, contrast, skip link, reflow) was scored by t
 
 - Completeness 5. A word-by-word alignment against the other three found no missing or added stretch of 10 or more words, no looped lines and no text over silence. Cut-off speech is marked with a dash (for example "can we go back to--" near 01:20:20). This was not checked against the audio.
 - Speakers 1. No labels, and speaker changes run on inside one paragraph. Near 00:41:05 the presenter's "Thank you for the questions." runs straight into a council member's "Tim, Scott, Ryan, thank you for the presentation".
-- Names and jargon 4. The best of the four: the only one with "Tim Kane" both times, "Diversifying Strategies" in Ryan Lobdell's introduction (the other three wrote "Diverse Bank Strategies"), "Jalajel", "Akintore" (once), "Albourne" (four times) and "SAIF" (eight times), plus "OPERF", "ORS 656", "SEIU" and "capital market inefficiencies". It is not consistent: the chair is also "Akimpari", Albourne is also "Allborn" (three times), SAIF is also "SAFE" (11 times), and Wickizer, Deierling and McCreary are wrong ("Wickeiser", "Deerling", "McCrary").
+- Names and jargon 3. Closest to the published minutes in the sampled passages and in the spot-check table (17 of the 21 terms appear, against 13 to 14 for the others): the only one with "Tim Kane" both times, "Diversifying Strategies" in Ryan Lobdell's introduction (the other three wrote "Diverse Bank Strategies"), "Jalajel", "Akintore" (once), "Albourne" (four times) and "SAIF" (eight times), plus "OPERF", "ORS 656", "SEIU" and "capital market inefficiencies". It is not consistent: the chair is also "Akimpari", Albourne is also "Allborn" (three times), SAIF is also "SAFE" (11 times), and Wickizer, Deierling and McCreary differ from the minutes ("Wickeiser", "Deerling", "McCrary"); Olineck appears in none of the four. Names are often wrong, which is the rubric's 3 anchor, and 4 has no anchor of its own: it would need most names right, and here about half carry an error. The scale cannot show that it is still ahead of the other three on names.
 - Sound cues 1. None.
-- Readability 2. Sentences and capitals are clean, but the service returned no timestamps, so each of the 12 parts is a single paragraph of 1,294 to 1,619 words under a heading such as "Part starting at 01:30:28". With no turns, a reader cannot tell who is speaking or find a moment in the meeting.
+- Readability 2. The rubric's 3 anchor is "punctuated but poorly broken up" and the 5 anchor asks for clean turns and timestamps. This is punctuated, but it has neither turns nor timestamps within a part, and its blocks are far longer than the other three's lines or turns, so it is kept at 2 for the missing timestamps and turns. At 3 the totals would be 13 for gpt-transcribe, one point behind diarize rather than two. Sentences and capitals are clean, but the service returned no timestamps, so each of the 12 parts is a single paragraph of 1,294 to 1,619 words under a heading such as "Part starting at 01:30:28". With no turns, a reader cannot tell who is speaking or find a moment in the meeting.
 
 **OpenAI gpt-4o-transcribe-diarize**
 
-- Completeness 4. No dropped passage was found by alignment, and the one repeated sentence ("Hence that liquidity premium of 50 basis points", 01:16:05) is also in Deepgram, so the speaker said it twice. Several phrases are garbled in ways that change the sense: "September 2nd. of being approved" (00:00:23), "is my account?" for "is mic on?" (00:01:17), "The next topic for discussion is the OPRF. ESP annual review" (00:01:36), and a stray one-word turn "corporate" at 01:43:44.
-- Speakers 2. Letters exist but are not reliable. They restart in each 10-minute part (the chair is Speaker A at 00:00:00, Speaker E at 00:51:57 and Speaker C at 02:00:14). They change mid-sentence at part boundaries (Ryan Lobdell goes from Speaker D to Speaker A at 00:09:59; Justin from C to A at 00:30:24). They also swap inside a part: Speaker D is both Tim Kane and Ryan Lobdell in the first part (00:06:30), Speaker B is Tim Kane at 00:40:05 and a council member at 00:41:10, and Speaker B is the chair at 01:32:11 and Jamie McCreary at 01:32:33.
-- Names and jargon 2. "Chair Acklin-Ferry" (00:01:17), "Tim King" (00:01:27), "Brian Lobdell" (00:06:30), "Renee Gelagio" for Jalajel (00:52:14), "Thanks, Sue" for Steve (00:30:38), "OIT to reserve benchmarks" for "OIC to preserve benchmarks" (01:57:23). It wrote "OPRF" 18 times and "OPERF" only twice. It is the only one with "Wickizer" right. This service was the only one sent no list of key terms (the request format used for it does not take one), which probably explains the OPERF errors.
+- Completeness 5. No dropped passage was found by alignment, and the one repeated sentence ("Hence that liquidity premium of 50 basis points", 01:16:05) is also in Deepgram, so it is probably in the audio (not checked). The same alignment found no stretch of 10 or more words missing or added in gpt-transcribe either, so the two score alike. Several phrases are garbled in ways that change the sense: "September 2nd. of being approved" (00:00:26), "is my account?" for "is mic on?" (00:01:22), "The next topic for discussion is the OPRF. ESP annual review" (00:01:36), and a stray one-word turn "corporate" at 01:43:44. These are wrong words, not missing or added passages, so they are not counted against Completeness; the rubric has no separate score for ordinary-word errors.
+- Speakers 3. Letters exist but are not reliable: labels that exist but swap or restart are word for word the rubric's 3 anchor (the 1 anchor is "no labels"). They restart in each 10-minute part (the chair is Speaker A at 00:00:00, Speaker E at 00:51:57 and Speaker C at 02:00:14). They change mid-sentence at part boundaries (Ryan Lobdell goes from Speaker D to Speaker A at 00:09:59; Justin from C to A at 00:30:24). They also swap inside a part: Speaker D is both Tim Kane and Ryan Lobdell in the first part (00:06:30), Speaker B is Tim Kane at 00:40:05 and a council member at 00:41:10, and Speaker B is the chair at 01:32:11 and Jamie McCreary at 01:32:33.
+- Names and jargon 2. "Chair Acklin-Ferry" (00:01:17), "Tim King" (00:01:27), "Brian Lobdell" (00:06:30), "Renee Gelagio" for Jalajel (00:52:14), "Thanks, Sue" for Steve (00:30:38), "OIT to reserve benchmarks" for "OIC to preserve benchmarks" (01:57:29). It wrote "OPRF" 18 times and "OPERF" only twice. It is the only one with "Wickizer" matching the minutes. It was sent no key terms: the documentation we read lists the keyword field for gpt-transcribe only, and whether a prompt field would be accepted for diarize was not tested (see Limits). That may explain part of its OPERF and name differences, so its Names score may be understated relative to the three that were given terms.
 - Sound cues 1. None.
 - Readability 3. Has timestamps and speaker turns, but punctuation drops out for long stretches: 61 runs of 30 or more words with no punctuation at all, about 2,800 words in total, against 4 to 15 runs in the others. Examples: "real assets um it seems like i guess i'd like..." (01:20:27) and "all right moving on to the next agenda item..." (00:51:57).
 
 **Deepgram Nova-3**
 
-- Completeness 5. Most words of the four (17,860) because it keeps false starts and repeats ("I I think", "that that"). Alignment found no stretch of 10 or more words that another service has and Deepgram lacks (apart from whisper-1's invented lines), no loops and no text over silence. One small slip: where the chair says "Thanks, Rex" (00:01:05 in the others), it has "Rex?".
-- Speakers 4. The whole file went in one request, so its numbers hold for the whole meeting: Speaker 1 is the chair at 00:00:00 and again at 02:00:14, Speaker 3 is Tim Kane from 00:01:17 to 00:50:47, Jamie McCreary (Speaker 14) and Louise Howard (Speaker 15, 01:38:21) are kept apart, and council members keep their numbers across the meeting (Speaker 6 speaks at 00:14:49, 01:20:20 and 01:53:16). Faults: numbers, not names; short replies from members ("Yes", "Second", "Aye", 00:00:12 to 00:00:23) are folded into the chair's turn; and just before 01:32:36 the presenter's opening "Good morning," is given to the chair.
-- Names and jargon 3. Common terms are right and consistent ("OPERF" 32 times, "ORS", "SEIU", "capital market inefficiencies"), and SAIF is consistently "SAFE" (20 times), which is easy to correct. Names are often wrong: "Akankari" and "Akintor" for Akintore, "Tim Kain" (near 00:01:27), "Wickeiser", "McCreery", "Deerling", "Alborn" and "Allborn", "Ronen" and "Raneen" and "Jalejel". It writes some numbers as words: "ORS six fifty six", "INB one zero zero one", "Local five zero three", "$7,300,000,000,000" for $7.3 trillion (01:57:49).
+- Completeness 5. Most words of the four (17,860) because it keeps false starts and repeats ("I I think", "that that"). Alignment found no stretch of 10 or more words that another service has and Deepgram lacks (apart from whisper-1's looped sentence and extra phrase), no loops and no text over silence. One small slip: where the chair says "Thanks, Rex" (00:01:05 in the others), it has "Rex?".
+- Speakers 4. The whole file went in one request, so its numbers hold for the whole meeting: Speaker 1 is the chair at 00:00:00 and again at 02:00:14, Speaker 3 is Tim Kane from 00:01:17 to 00:50:41, Jamie McCreary (Speaker 14) and Louise Howard (Speaker 15, 01:38:21) are kept apart, and council members keep their numbers across the meeting (Speaker 6 speaks at 00:14:49, 01:20:20 and 01:53:16). Faults: numbers, not names; short replies from members ("Yes", "Second", "Aye", 00:00:12 to 00:00:23) are folded into the chair's turn; and just before 01:32:36 the presenter's opening "Good morning," is given to the chair.
+- Names and jargon 3. Common terms are right and consistent ("OPERF" 32 times, "ORS", "SEIU", "capital market inefficiencies"), and SAIF is consistently "SAFE" (20 times), which is easy to correct. Names are often wrong: "Akankari" and "Akintor" for Akintore, "Tim Kain" (near 00:01:27), "Wickeiser", "McCreery", "Deerling", "Alborn" and "Allborn", "Ronen" and "Raneen" and "Jalejel". It writes some numbers as words: "ORS six fifty six", "INB one zero zero one", "Local five zero three", "$7,300,000,000,000" for $7.3 trillion (01:58:31).
 - Sound cues 1. None.
 - Readability 4. Clean turns with a speaker number and timestamp, good punctuation, paragraphs of about 110 words. The kept false starts ("for for the record", "to to where the the greatest") and the spelled-out numbers need a tidy-up pass before publication.
 
-**All four, sound cues.** No contender marked any non-speech sound: no gavel, applause, laughter, crosstalk or "[inaudible]". From the text alone it is not possible to say whether such sounds occur; a person has to listen.
+**All four, sound cues.** None of the four marked any sound cue: no gavel, applause, laughter, crosstalk or "[inaudible]". The meeting does contain audible events: the chair calls a five-minute break (about 01:32:16) and a two-minute break (about 01:47:23), and tells public commenters "you'll hear the alarm" (about 01:55:14). So for this meeting all four fail the G158 "describe meaningful sounds" element equally, and none of the four can satisfy that part without manual additions.
 
 ## Recommendation
 
 ### Provisional ranking (four of six contenders)
 
-1. **Deepgram Nova-3**: the best starting draft.
-2. **OpenAI gpt-transcribe**: the most accurate words and names, but no structure.
-3. **OpenAI gpt-4o-transcribe-diarize**: has structure, but the speaker letters and names cannot be trusted.
-4. **OpenAI whisper-1**: invented a repeated line and dropped a passage, and has no speakers.
+Score totals out of 25: Deepgram Nova-3 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 12, whisper-1 10.
 
-Places 2 and 3 are close. They fail in opposite ways: gpt-transcribe has better words with no turns or timestamps, while the diarize model has turns and timestamps with worse words and unreliable labels. Either way a person has to listen to the whole meeting to assign speakers.
+- **First: Deepgram Nova-3**: the strongest starting draft. It leads by three points or more and is the only one with speaker numbers that hold for the whole meeting.
+- **Joint second, tied: OpenAI gpt-4o-transcribe-diarize and OpenAI gpt-transcribe.** The totals put diarize two points ahead, but that gap is within the margin of scorer judgment: it rests on one-point calls (gpt-transcribe's Readability is 2, and at 3 the gap is one point; its Names moved from 4 to 3 on re-reading the anchors), so no order is claimed. They lead on different criteria. gpt-transcribe leads on names (3 against 2, closest to the published minutes in the sampled passages); diarize leads on structure (Speakers 3 against 1, Readability 3 against 2). On Completeness and Sound cues they are level.
+- **Fourth: OpenAI whisper-1**: last on the totals (10, two points behind gpt-transcribe, a similar gap). It is placed last for a reason the total does not show: it is the only one that repeats a sentence three times in place of a passage the other three have, and it has no speakers.
+
+Either way a person has to listen to the whole meeting to assign speakers. The diarize model was sent no key terms, so its Names score may be understated, which is one more reason not to put gpt-transcribe ahead of it on names.
 
 ### Main failure of each
 
-- **Deepgram Nova-3**: names. Most proper names are misspelled, and it keeps every "I I" and "the the", so it needs a tidy-up pass. Its words otherwise match the other services closely, and nothing was found missing or invented.
+- **Deepgram Nova-3**: names. Most proper names are misspelled, and it keeps every "I I" and "the the", so it needs a tidy-up pass. Its words otherwise match the other services closely, and nothing was found missing or added relative to them.
 - **gpt-transcribe**: no timestamps and no speakers. Each ten minutes of audio comes back as one block of about 1,500 words, so a person must split it into turns and name each speaker by listening.
-- **gpt-4o-transcribe-diarize**: unreliable speaker letters (they restart every ten minutes and swap within a part), the weakest names, and long stretches with no punctuation. It is also slow: about 35 minutes for a two-hour meeting.
-- **whisper-1**: made-up and missing text. One sentence repeats three times at 01:33:22 to 01:33:48 in place of a governance passage that was dropped, and a short phrase was invented at 00:48:58. Errors of this kind are the hardest to catch, because the text reads smoothly. It has no speaker labels.
+- **gpt-4o-transcribe-diarize**: unreliable speaker letters (they restart every ten minutes and swap within a part), the most name differences from the minutes (it was sent no key terms), and long stretches with no punctuation. It is also slow: about 35 minutes for a two-hour meeting.
+- **whisper-1**: repeated and missing text. One sentence repeats three times at 01:33:22 to 01:33:48 in place of a governance passage that was dropped, and a short phrase at 00:48:58 is present only in whisper-1 and absent from the other three. Errors of this kind are the hardest to catch, because the text reads smoothly. It has no speaker labels.
 
 ### Which needs the least human cleanup
 
 Deepgram Nova-3. It is the only one where the hard structural work is already mostly done: turns are split in the right places, timestamps are present, and the same person keeps the same number from start to finish. The reviewer's job is then to replace "Speaker 1", "Speaker 3" and so on with names or roles (one find-and-replace per speaker after confirming who each is), correct the names against the minutes, and remove false starts. With the other three, the reviewer would have to create or repair the speaker structure across the full two hours.
 
-A practical approach for the next meeting: use Deepgram as the draft, and use the gpt-transcribe text as a second opinion when checking names and unclear words.
+A practical approach for the next meeting: use Deepgram as the draft, and read the gpt-transcribe text alongside it when checking names and unclear words, since in the sampled passages it was the closest to the published minutes on names (several of its names still differ from the minutes).
 
 ### Cost and time
 
@@ -471,12 +482,14 @@ All four together cost about 2.66 USD. At these prices cost does not separate th
 ### Limits of this comparison
 
 - **Two contenders missing.** Gemini 3.5 Flash and ElevenLabs Scribe v2 did not run (OpenRouter account balance). The ranking is provisional until they do.
-- **No reference transcript.** Nothing was compared against a human-checked transcript, so no error rate can be given. Where the services disagree, the reviewer used agreement between them and the published minutes; neither proves what was said. No passage was checked against the audio.
+- **No reference transcript.** Nothing was compared against a human-checked transcript, so no error rate can be given and no service can be called accurate in an absolute sense. Where the services disagree, the reviewer used agreement between them and the published minutes; neither proves what was said. No passage was checked against the audio. Statements such as "closest to the published minutes" are comparisons within the sampled passages.
+- **Places 2 and 3 are a tie.** Their order is within the margin of scorer judgment (see the Provisional ranking).
 - **One meeting, one reviewer.** The scores reflect one two-hour recording and one person's reading of samples (the opening and closing three minutes, passages near 00:06, 00:10, 00:23, 00:30, 00:40, 00:49, 00:52, 01:16, 01:20, 01:32, 01:38 and 01:43, and an automated word alignment of the full texts), not a complete read of all four transcripts.
 - **gpt-transcribe has no timestamps.** Its passages could only be located by matching text, so its timing cannot be judged at all.
-- **Speaker letters from the diarize model restart every ten minutes**, because the audio was sent in 12 parts of about ten minutes each. Some of its poor speaker score comes from that setup rather than the model alone.
+- **Speaker letters from the diarize model restart every ten minutes**, because the audio was sent in 12 parts of about ten minutes each. Some of its speaker problems come from that setup rather than the model alone.
 - **Deepgram had an advantage.** It accepted the whole two-hour file in one request, so its timing and speaker numbers run without seams. The other three had to be sent in parts, which creates joins (for example a sentence split across two parts at 00:30:24). This is a real practical advantage, but it is not a like-for-like comparison of the models.
-- **Key terms were not sent equally.** A list of seven terms (such as "OPERF") was sent to whisper-1, gpt-transcribe and Deepgram but not to the diarize model, which does not take one in the request format used.
+- **Key terms were not sent equally.** A list of seven terms (such as "OPERF") was sent to whisper-1 (as a prompt), gpt-transcribe (as a keyword list) and Deepgram. The diarize model was sent none: the documentation we read lists the keyword field for gpt-transcribe only, and whether a prompt field would be accepted for diarize was not tested. Its Names score may therefore be understated relative to the three that were given terms.
+- **The rubric does not score ordinary-word errors.** Common words that differ from the other transcripts (for example "is my account?" for "is mic on?") lower a score only where they hit names or finance terms, so a transcript can have many of them and still score well on Completeness.
 - **The name counts show presence only.** The spot-check table counts whether a name appears with the expected spelling, not whether it was used in the right place. Differences of one or two terms are noise.
 - **Costs are estimated**, not reported by the vendors.
 
