@@ -5,6 +5,7 @@ import pytest
 from asr_pilot.audio import Part
 from asr_pilot.contenders import CONTENDERS
 from asr_pilot.normalize import (
+    VendorResponseError,
     extract_response_text,
     from_deepgram,
     from_gemini_raw,
@@ -217,9 +218,11 @@ def test_normalize_gemini_offsets_later_part_and_notes_unparsed_part():
     assert not any("Part 1" in n or "Part 2" in n for n in t.notes)
 
 
-def test_extract_response_text_error_body_raises_naming_the_message():
-    with pytest.raises(ValueError, match="quota exceeded"):
+def test_extract_response_text_error_body_raises_with_vendor_text_only_in_detail():
+    with pytest.raises(VendorResponseError) as caught:
         extract_response_text({"error": {"message": "quota exceeded", "code": 429}})
+    assert caught.value.detail == "quota exceeded"  # kept for debugging, never in str(exc)
+    assert "quota exceeded" not in str(caught.value)
 
 
 def test_extract_response_text_incomplete_status_raises_naming_status():
@@ -370,3 +373,8 @@ def test_whisper_segments_are_timed_and_untimed_fallback_blocks_are_not():
     assert [s.timed for s in timed] == [True]
     blob = from_openai_verbose({"text": "No timing here."}, part(start=600.0, end=1200.0))
     assert [s.timed for s in blob] == [False]
+
+
+def test_elevenlabs_explicit_null_speaker_falls_back_to_speaker_label():
+    raw = {"segments": [{"start": 0.0, "end": 1.0, "speaker": None, "speaker_label": "speaker_1", "text": "hi"}]}
+    assert from_openrouter_stt(raw, part())[0].speaker == "Speaker 2"

@@ -65,6 +65,8 @@ def plan_cuts(duration: float, silences: list[tuple[float, float]],
               target: float = 600.0, window: float = 45.0) -> list[float]:
     """Chunk boundaries near every `target` seconds, snapped to the midpoint of the
     nearest silence within `window`; hard cut when there is none."""
+    if not target > 0:
+        raise ValueError(f"target must be positive, got {target}")  # a non-positive step never ends
     midpoints = [(s + e) / 2 for s, e in silences]
     bounds = [0.0]
     t = target

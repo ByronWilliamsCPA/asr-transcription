@@ -660,3 +660,42 @@ def test_build_refuses_a_missing_or_foreign_sidecar(tmp_path, capsys, damage):
 
     assert "part-000" in capsys.readouterr().err
     assert not (out / "normalized.json").exists()
+
+
+def test_describe_failure_names_payment_required_for_http_402():
+    line = cli._describe_failure(cli.ApiError(402, "vendor text: acct_42 balance 0.00"), {})
+    assert line == "HTTP 402 (payment required (account balance too low))"
+    assert "acct_42" not in line and "request rejected" not in line
+
+
+def test_build_does_not_print_vendor_error_text_by_default(tmp_path, capsys):
+    _make_audio(tmp_path)
+    out = tmp_path / "results" / "full" / "gemini-3-5-flash"
+    out.mkdir(parents=True)
+    (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
+    vendor_text = "quota exceeded for account acct_42"
+    _write_raws(tmp_path, out, "gemini-3-5-flash", "chunks",
+                [{"error": {"message": vendor_text}}, {"output_text": "fine"}])
+
+    assert main(["--root", str(tmp_path), "build", "gemini-3-5-flash"]) == 1
+
+    err = capsys.readouterr().err
+    assert "gemini-3-5-flash: FAILED" in err and "VendorResponseError" in err
+    assert vendor_text not in err and "acct_42" not in err
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "59", "nan", "abc"])
+def test_prep_rejects_a_target_below_60_seconds(tmp_path, capsys, value):
+    # --root points at an empty tmp dir so a missing validation can never re-prep the real audio/.
+    with pytest.raises(SystemExit) as caught:
+        main(["--root", str(tmp_path), "prep", "--source", str(tmp_path / "x.mp3"), "--target", value])
+    assert caught.value.code == 2
+    assert "--target" in capsys.readouterr().err
+
+
+def test_prep_accepts_a_target_of_60_seconds(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli, "prepare", lambda src, audio, target: seen.update(target=target)
+                        or {"duration": 1.0, "chunks": [], "silences_found": 0})
+    assert main(["--root", str(tmp_path), "prep", "--source", "x.mp3", "--target", "60"]) == 0
+    assert seen["target"] == 60.0
