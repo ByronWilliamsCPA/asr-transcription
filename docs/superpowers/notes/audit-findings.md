@@ -40,7 +40,8 @@ calculation now runs in `tests/test_render.py` against the CSS in `TEMPLATE`.
 - Reflow (1.4.10): no fixed widths; `max-width: 46rem` with `margin: 0 auto`, `overflow-wrap: anywhere`, a
   viewport meta tag; the skip link is moved off screen with a negative `left`, which does not create a
   horizontal scrollbar. Reasoned from the CSS; no browser run beyond the audit tooling.
-- Text spacing (1.4.12): unitless `line-height: 1.6`, no fixed heights, so no clipping.
+- Text spacing (1.4.12): unitless `line-height: 1.6` and no fixed heights; no clipping was seen in the CSS.
+  Not tested in a browser (see "Not covered by automation").
 - Page basics (3.1.1, 2.4.2, 1.3.1): `lang="en"`, a `<title>` naming the contender, exactly one `<h1>`,
   headings in order (h1, then h2 for Contents and each section), a skip link as the first focusable
   element targeting `<main id="main" tabindex="-1">`, `header`, `nav` (labelled), `main`, labelled
@@ -60,10 +61,17 @@ seen failing: `test_complementary_notice_is_a_top_level_landmark`, and
 
 ## Report change
 
-`build_report` now adds a "Contenders without results" section listing contenders without results, marked "attempted" (a `raw/` directory exists) or "not attempted", so a partial
-run is visible in `REPORT.md` instead of the missing columns being silent. Tests:
+`build_report` now adds a "Contenders without results" section listing contenders without results, so a
+partial run is visible in `REPORT.md` instead of the missing columns being silent. Each line says what the
+disk shows: "not attempted" (no `raw/` directory); "attempted, no results" (an empty `raw/`); "run finished,
+N raw parts on disk, transcript not built" (every expected part is saved and `summary.json` agrees, but
+there is no `normalized.json`); or "run started" with a part count when the run is not confirmed finished.
+The report does not claim why a run produced nothing, because the disk does not record it. Tests:
 `test_report_distinguishes_attempted_from_never_attempted_contenders`,
-`test_report_has_no_not_run_section_when_every_contender_ran`.
+`test_run_finished_but_not_built_is_not_described_as_a_failure`,
+`test_part_files_without_a_matching_summary_are_reported_as_an_unfinished_run`,
+`test_empty_raw_directory_is_attempted_with_no_results`,
+`test_report_has_no_without_results_section_when_every_contender_ran`.
 
 ## Not covered by automation
 

@@ -443,7 +443,11 @@ def _css_colours(css: str) -> set[str]:
     the only background in the template.
     """
     found: set[str] = set()
-    for prop, value in re.findall(r"([a-z-]+)\s*:\s*([^;}]+)", css):
+    # Scan declarations only inside {...} rule bodies, so a colon in a selector (a:hover) cannot be
+    # mistaken for the start of a declaration and swallow the first real one.
+    declarations = [d for body in re.findall(r"\{([^{}]*)\}", css) for d in body.split(";")]
+    for prop, value in (d.split(":", 1) for d in declarations if ":" in d):
+        prop, value = prop.strip().lower(), value.strip()
         if not _COLOUR_PROPERTY.match(prop):
             continue
         assert not _COLOUR_FUNCTION.search(value), f"{prop}: {value} uses a colour function, not tested"
@@ -467,6 +471,18 @@ def test_css_colour_scan_catches_every_colour_form():
                 "color: #12345678", "color: #abcd", "border-bottom: 1px solid Tomato"):
         try:
             _css_colours("a { " + bad + " }")
+        except AssertionError:
+            continue
+        raise AssertionError(f"{bad!r} slipped past the colour scan")
+    # A colon in the selector must not swallow the first declaration of the rule body.
+    assert _css_colours("a:hover{color:#000}") == {"#000000"}
+    assert _css_colours("a:focus-visible{outline:3px solid #0b4f9c}") == {"#0b4f9c"}
+    assert _css_colours("p{margin:0} a:hover{color:#000}") == {"#000000"}
+    assert _css_colours("@media (min-width: 40em) { a:hover { color: #abc } }") == {"#aabbcc"}
+    for bad in ("a:hover{color:red}", "a:focus-visible{outline:3px solid transparent}",
+                "p{margin:0} a:hover{color:rgb(0,0,0)}", "p:first-child { background: white }"):
+        try:
+            _css_colours(bad)
         except AssertionError:
             continue
         raise AssertionError(f"{bad!r} slipped past the colour scan")
