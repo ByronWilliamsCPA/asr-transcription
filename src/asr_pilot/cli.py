@@ -15,7 +15,7 @@ import httpx
 from .audio import load_parts, prepare
 from .audit import RESULT_FILES, run_audit
 from .config import load_agenda, load_hints, load_terms
-from .contenders import CONTENDERS, KEY_FOR_VENDOR
+from .contenders import CONTENDERS, DEFAULT_HINTS_FILE, KEY_FOR_VENDOR, Contender
 from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
@@ -117,10 +117,22 @@ def _report_unexpected(cid: str, exc: Exception, keys: dict[str, str], args, sho
         print(redact(tb, list(keys.values())), file=sys.stderr)
 
 
+def _hints_for(c: Contender, root: Path) -> list[str]:
+    """The key terms for one contender. A contender with its own list must not silently run without it.
+
+    #CRITICAL: load_hints returns [] for a missing file, which for the board-book variant would store
+    an unboosted run under the boosted contender's name. #VERIFY: tests/test_book_contender.py::
+    test_run_refuses_to_send_an_empty_list_for_a_contender_that_must_have_one.
+    """
+    hints = load_hints(root / c.hints_file, c.max_hints)
+    if not hints and c.hints_file != DEFAULT_HINTS_FILE:
+        raise FileNotFoundError(f"no key terms found in {c.hints_file}")
+    return hints
+
+
 def cmd_run(args) -> int:
     root = Path(args.root)
     keys = load_keys()
-    hints = load_hints(root / "config" / "keyterms.txt")
     audio = root / "audio"
     failed = []
     # httpx's default 5 s timeout would fail every long vendor call, so pass vendors.TIMEOUT.
@@ -129,6 +141,7 @@ def cmd_run(args) -> int:
             c = CONTENDERS[cid]
             try:
                 require_keys(keys, [KEY_FOR_VENDOR[c.vendor]])
+                hints = _hints_for(c, root)
                 primary = load_parts(audio, c.mode, args.smoke)
                 chunks = load_parts(audio, "chunks", False) if (c.mode == "whole" and not args.smoke) else None
                 run_with_fallback(c, primary, chunks, keys[KEY_FOR_VENDOR[c.vendor]], hints,
