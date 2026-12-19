@@ -1,0 +1,61 @@
+# One term per line. Lines starting with # are ignored.
+# Key terms for the Deepgram nova-3-book variant, from the 2026-10-21 OIC public board book.
+# Ranked by likely-spoken frequency times difficulty. Superset of keyterms.txt.
+# Limits: at most 100 terms, at most 500 tokens in total (see docs/superpowers/notes/bookterms-inventory.md).
+HFRI
+Alline Akintore
+Pia Wilson-Body
+Elmer Huh
+Kevin Olineck
+SAMURAI
+Scott Wickizer
+Albourne
+Ryan Lobdell
+Justin Deierling
+Raneen Jalajel
+Akintore
+Wilson-Body
+Olineck
+Wickizer
+Lobdell
+Deierling
+Jalajel
+Diversifying Strategies
+Aon
+OPERF
+SAIF
+PERS
+ACWI
+ODCE
+Elizabeth Steiner
+Equity Long Short
+NCREIF
+Rex Kim
+Tim Kane
+Burgiss
+Jamie McCreary
+Steiner
+McCreary
+Diversifying Strategies Portfolio
+Alternative Risk Premia
+Super Strategies
+Opportunity Portfolio
+Relative Value
+Event Driven
+Oregon Investment Council
+Tim Miller
+Absolute Return
+Forward Calendar
+Louise Howard
+Brandon Patterson
+Stephen Kennedy
+basis points
+Russell 3000
+asset allocation
+private equity
+Discretionary Macro
+Bloomberg Aggregate
+Oregon State Treasury
+State Accident Insurance Fund
+Systematic Macro
+Oregon Public Employees Retirement Fund
