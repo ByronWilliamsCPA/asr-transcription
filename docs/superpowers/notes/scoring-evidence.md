@@ -32,9 +32,11 @@ review" at the end.
 ## Findings common to all four
 
 - Sound cues: none. No brackets, no "[inaudible]", and no words such as laughter, applause or gavel in any
-  transcript. The meeting does have audible events: the chair calls a five-minute break (about 01:32:16) and
-  a two-minute break (about 01:47:23) and says "you'll hear the alarm" (about 01:55:14). All four therefore
-  fail the G158 "describe meaningful sounds" element equally.
+  transcript. The meeting does have audible events: the chair announces a five-minute break (about 01:32:16) and
+  a two-minute break (about 01:47:23), which are spoken and so appear as words, and says "you'll hear the
+  alarm" (about 01:55:14), which implies an audible non-speech event inferred from speech. None of the four
+  marked any sound cue, so probably all four fall short of the G158 "describe meaningful sounds" element
+  equally; not confirmed against the audio.
 - SAIF (State Accident Insurance Fund) is mostly written "SAFE": whisper-1 "safe" 12 and "SAFE" 12;
   gpt-transcribe "SAFE" 11 and "SAIF" 8; diarize "SAFE" 11, "safe" 9, "SAF" 1; Deepgram "SAFE" 20. These
   counts include the ordinary word "safe" ("promoting safe workplaces"), so a blind find-and-replace is unsafe.
@@ -86,7 +88,7 @@ Readability
   review" / 00:00:10 "the minutes from the last meeting?". 1,171 lines, median 16 words, no turn grouping.
   Six runs of 30 or more words without punctuation (for example 00:36:39).
 
-## OpenAI gpt-transcribe (Completeness 5, Speakers 1, Names 3, Sound cues 1, Readability 2; total 12)
+## OpenAI gpt-transcribe (Completeness 5, Speakers 1, Names 3, Sound cues 1, Readability 3; total 13)
 
 Completeness
 
@@ -123,10 +125,12 @@ Readability
 - 12 paragraphs, one per 10-minute part, of 1,294 to 1,619 words (median about 1,450), each under a plain
   heading such as "Part starting at 01:30:28" and a single timestamp. Well punctuated and capitalised.
   The audit passes this page with Lighthouse 100 and no axe violations; it cannot judge paragraph length.
-- Why 2 and not 3: the 3 anchor is "punctuated but poorly broken up" and the 5 anchor asks for clean turns and
-  timestamps. whisper-1 and diarize are scored 3 with a timestamp every few seconds or on every turn; this
-  page has no turns and no timestamp inside a part, so a reader cannot find a moment or a speaker change.
-  That missing element is the stated reason for 2. At 3 its total would be 13.
+- Why 3 and not 2: the 3 anchor is "punctuated but poorly broken up", which describes this page (well
+  punctuated, one 1,300 to 1,600 word paragraph per part). The 5 anchor asks for clean turns and timestamps,
+  which this page lacks, so it is not a 4 or 5. The anchors give no reason for 2, and the missing speaker
+  turns are already counted under Speakers (1). It was first scored 2 for having no turn or timestamp inside
+  a part; that was a judgment beyond the anchors, so it was moved to 3. whisper-1 and diarize are also 3,
+  with a timestamp every few seconds or on every turn, so the three are level on this criterion.
 
 ## OpenAI gpt-4o-transcribe-diarize (Completeness 5, Speakers 3, Names 2, Sound cues 1, Readability 3; total 14)
 
@@ -228,21 +232,22 @@ Readability
 
 ## Score changes after review
 
-Totals out of 25: Deepgram 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 12, whisper-1 10.
+Totals out of 25: Deepgram 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 13, whisper-1 10.
 
 | Cell | Was | Now | Why |
 |---|---|---|---|
 | gpt-transcribe Names | 4 | 3 | Names often wrong (see its section): the 3 anchor |
 | diarize Speakers | 2 | 3 | Labels exist but swap and restart: the 3 anchor word for word |
 | diarize Completeness | 4 | 5 | No difference from gpt-transcribe under the same alignment; garbles are not gaps |
-| gpt-transcribe Readability | 2 | 2 | Kept: no turns or timestamps inside a part (see its section) |
+| gpt-transcribe Readability | 2 | 3 | The 3 anchor, "punctuated but poorly broken up"; the anchors give no reason for 2 (see its section) |
 
 Before the review the totals were Deepgram 17, gpt-transcribe 13, diarize 12, whisper-1 10. After it, diarize
-is two points ahead of gpt-transcribe. That gap is within the margin of scorer judgment (gpt-transcribe at
-Readability 3 would make it one point, and the diarize Names score may be understated because it was sent no
-key terms), so places 2 and 3 are reported as tied: gpt-transcribe leads on names, diarize on Speakers and
-Readability, and they are level on Completeness and Sound cues. whisper-1 is two points behind
-gpt-transcribe, a similar gap, and stays last because only it repeats a sentence in place of a passage the
+is one point ahead of gpt-transcribe (14 against 13). That gap is within the margin of scorer judgment (the
+diarize Names score may be understated because it was sent no key terms, and two of gpt-transcribe's cells
+moved on re-reading), so places 2 and 3 are reported as tied: gpt-transcribe leads on names, diarize on
+Speakers, and they are level on Completeness, Sound cues and Readability. whisper-1 is three points behind
+gpt-transcribe. It stays last not because of its points, which alone would put it close to gpt-transcribe,
+but because of a qualitative defect: only it repeats a sentence three times in place of a passage the
 other three have, which the total does not show.
 
 ## Not scored here
