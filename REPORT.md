@@ -1,0 +1,496 @@
+# ASR pilot report
+
+## Status: interim report, four of six contenders
+
+This is an interim report. Four of the six planned speech-to-text services ran on the full recording: OpenAI whisper-1, OpenAI gpt-transcribe, OpenAI gpt-4o-transcribe-diarize and Deepgram Nova-3. The other two, Google Gemini 3.5 Flash and ElevenLabs Scribe v2, are both reached through OpenRouter, and OpenRouter refused both requests with HTTP 402 (payment required) because the account balance was negative. They will be run once credit is added. Until then the ranking below is provisional: either missing service could change it.
+
+The recording is the Oregon Investment Council regular meeting of 21 October 2026, 7,224 seconds (about two hours) of audio. There is no human-checked reference transcript, so no word error rate was measured. The comparison is a reviewer's reading of the four transcripts, checked against the published minutes and agenda for names.
+
+## Caveat
+
+No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a text alternative that presents equivalent information, and without a verified reference an unreviewed machine transcript cannot promise that. The contenders are ranked as starting drafts for a human review pass, with an estimate of how much cleanup each appears to need.
+
+## Run summary
+
+| Contender | Parts | Mode | Audio min | Wall s | Est. cost USD | Reported cost USD | Fallback |
+|---|---|---|---|---|---|---|---|
+| OpenAI whisper-1 | 12 | chunks | 120.41 | 271.73 | 0.7224 | None | False |
+| OpenAI gpt-transcribe | 12 | chunks | 120.41 | 122.45 | 0.5418 | None | False |
+| OpenAI gpt-4o-transcribe-diarize | 12 | chunks | 120.41 | 2119.19 | 0.7224 | None | False |
+| Deepgram Nova-3 | 1 | whole | 120.41 | 17.2 | 0.6743 | None | False |
+
+## Contenders not run
+
+- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): not run, no results
+- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): not run, no results
+
+## Transcript statistics
+
+| Contender | Words | Speakers | Cues | Segments | Notes |
+|---|---|---|---|---|---|
+| OpenAI whisper-1 | 17287 | 0 | 0 | 1171 | - |
+| OpenAI gpt-transcribe | 17228 | 0 | 0 | 12 | For some or all parts the vendor returned no timestamps; those parts are shown as one block stamped with the part start time. |
+| OpenAI gpt-4o-transcribe-diarize | 17463 | 6 | 0 | 1457 | Speaker labels restart in each audio chunk, so a label is not consistent across the whole recording. |
+| Deepgram Nova-3 | 17860 | 17 | 0 | 1727 | - |
+
+## Held-out spot-check terms (occurrences in transcript)
+
+| Term | whisper-1 | gpt-transcribe | gpt-4o-transcribe-diarize | deepgram-nova-3 |
+|---|---|---|---|---|
+| Akintore | 0 | 1 | 0 | 0 |
+| Olineck | 0 | 0 | 0 | 0 |
+| Steiner | 2 | 2 | 2 | 2 |
+| Kane | 1 | 4 | 3 | 1 |
+| Lobdell | 3 | 3 | 3 | 2 |
+| Wickizer | 0 | 0 | 2 | 0 |
+| Howard | 1 | 1 | 1 | 1 |
+| McCreary | 1 | 0 | 0 | 0 |
+| Kennedy | 2 | 2 | 2 | 2 |
+| Deierling | 0 | 0 | 0 | 0 |
+| Jalajel | 0 | 1 | 0 | 0 |
+| Patterson | 1 | 1 | 1 | 1 |
+| Albourne | 0 | 4 | 0 | 0 |
+| Aon | 6 | 6 | 6 | 5 |
+| SAIF | 0 | 8 | 0 | 0 |
+| Diversifying Strategies | 7 | 8 | 8 | 7 |
+| Brookfield Infrastructure | 2 | 2 | 2 | 2 |
+| Brookfield Global | 1 | 1 | 1 | 1 |
+| Notable Capital | 2 | 2 | 2 | 2 |
+| ARGA Emerging Markets | 1 | 1 | 1 | 1 |
+| FFL Capital | 1 | 1 | 1 | 1 |
+
+## Delivery audit (Lighthouse accessibility score, axe violations)
+
+| Contender | Lighthouse | Failed Lighthouse audits | axe violations | axe rules | axe incomplete |
+|---|---|---|---|---|---|
+| OpenAI whisper-1 | 100 | - | 0 | - | 0 |
+| OpenAI gpt-transcribe | 100 | - | 0 | - | 0 |
+| OpenAI gpt-4o-transcribe-diarize | 100 | - | 0 | - | 0 |
+| Deepgram Nova-3 | 100 | - | 0 | - | 0 |
+
+## Side-by-side excerpts
+
+Excerpts are copied from each service's output unchanged, with one exception: gpt-transcribe marks speech that is cut off with a long dash, which is written here as `--`.
+
+### Window starting 00:00:00 (120 seconds)
+
+**OpenAI whisper-1**
+
+```text
+[00:00:00] Welcome to the October 21st OIC meeting. To get us started, did you all review
+[00:00:10] the minutes from the last meeting? Yes. Any comments, questions? Motion to approve?
+[00:00:20] Second. All in favor? Aye. All right, so the minutes of the last meeting, September 2nd,
+[00:00:28] have been approved. Moving over to committee reports. Rex?
+[00:00:34] Great. Starting with a $50 million investment to Notable Capital 10,
+[00:00:40] $200 million to ARGA Emerging Markets Equity, $280 million to Brookfield Infrastructure Fund 6,
+[00:00:49] $50 million to Brookfield Global Co-Invest, $75 million to FFL Capital Partners 6.
+[00:00:56] That's all for OPERF, and on behalf of the Common School Fund, $10 million to Notable Capital 10,
+[00:01:01] and $20 million to Brookfield Infrastructure Fund 6.
+[00:01:05] Thank you, Rex. Okay, I'd like to invite Team Cain with the diversifying strategies to share the
+[00:01:14] OPERF review. All right. Good morning, Chair Akinfore and council members.
+[00:01:20] For the record, Tim Cain, Senior Investment Officer for the Diversifying Strategies Portfolio,
+[00:01:32] or DSP, as you'll hear to us refer to it today. The next topic for discussion is the OPERF
+[00:01:39] DSP Annual Review and Forward Plan, and I'm excited today to be joined by two new colleagues
+[00:01:46] in presenting to you all. Ryan Lobdell, directly to my right, and Scott Wickiser,
+[00:01:52] two down on my right. Both Ryan and Scott joined us in 2026, and this will be their first time
+[00:01:57] presenting to the council today. We're also joined by two familiar faces from our Allborn
+```
+
+**OpenAI gpt-transcribe**
+
+```text
+[00:00:00] Welcome to the October 21st OIC meeting. To get us started, did you all review the minutes from the last meeting? Yes. Any comments, questions? Motion to approve. Second. All in favor? Aye. Right. So the minutes of the last meeting, September 2nd, have been approved. Moving over to committee reports. Rex. Hey, starting with a $50 million investment to Notable Capital 10, $200 million to Arga Emerging Markets Equity, $280 million to Brookfield Infrastructure Fund 6, $50 million to Brookfield Global Co-Invest, $75 million to FFL Capital Partners 6. That's all for OPERF, and on behalf of the Common School Fund, $10 million to Notable Capital 10 and $20 million to Brookfield Infrastructure Fund 6. Thanks, Rex. Okay. I'd like to invite Tim Kane with the Diversifying Strategies to share the OPERF review. All right. Good morning, Chair Akimpari and Council members. For the record, is Mike on? Can you hear me? Okay. Okay, great. All right. For the record, Tim Kane, Senior Investment Officer for the Diversifying Strategies portfolio, or DSP, as you'll hear us refer to it today. The next topic for discussion is the OPERF DSP annual review and forward plan, and I'm excited today to be joined by two new colleagues in presenting to you all, Ryan Lobdell directly to my right and Scott Wickeiser, two down on my right. Both Ryan and Scott joined us in 2026, and this will be their first time presenting to the Council today. We're also joined by two familiar faces from our Albourne consulting team, Steve Kennedy and Justin Deerling. So thank you for making the trip. For today's presentation, we have a lot of great content and updates to share. We hope you'll find them informative. We've also planned our remarks to allow plenty of time for discussion and Q&A at the end, but we'd very much welcome questions and direction along the way. So, with that, diving right into it. On page two, we have the agenda of the presentation mapped to the OIC investment beliefs. Orange shading signifies where the beliefs are featured prominently in our presentation. Asset allocation, capital market inefficiencies, and diversification beliefs are all featured prominently in today's presentation and serve to guide our portfolio construction and manager selection for this asset class. Turning next to the key takeaways from today's presentation. To quickly summarize, DSP continues to deliver on its objective of generating attractive and differentiated performance for OPERF. It does so with minimal sensitivity to other asset classes and with modest volatility and consistency. DSP has evolved and grown over its history. The most recent evolution toward an absolute return orientation for this portfolio began in late 2021, and that build-out and evolution has materially increased the diversification of this portfolio and the consistency of its return stream. Finally, there's a plan in place for continued portfolio enhancements and growth towards our strategic target for this asset class of 7.5%, and importantly now a built-out team, as you can see, to do that work. So touching on the team a bit, you see the structure here. The team buildout is arguably, in my opinion, one of the most exciting and important developments to report to the council today versus when I presented last year. As mentioned, Ryan and Scott joined this year, and their additions greatly enhanced the collective experience, network, and overall bandwidth of our team. Both Ryan and Scott bring over 15 years of diversified, strategies-focused investment experience, and both have really hit the ground running and made an immediate impact on this portfolio. You'll notice here we have one open role remaining for an investment analyst. We hope to fill that role soon. So this next slide, we attempted to kind of summarize the investment policy statement and the guidelines as they relate to DSP from IMB 1203 and IMB 1204. These investment objectives and guidelines serve as guardrails for risk management portfolio construction, ensuring the portfolio is properly diversified and is generating a return stream that is within expectations. We'll be touching on each of these elements in the remainder of the presentation, but to briefly summarize off the bat, DSP has a 7.5% target allocation. Its objective is to provide a diversified and differentiated return stream with low sensitivity to other asset classes, thereby enhancing OPERF's risk-adjusted returns. It seeks to achieve this return profile with consistency and modest volatility, thereby serving as a risk mitigator for OPERF as well. To deliver on this objective, DSP targets alpha-focused returns and is diversified across strategies, managers, asset classes, and geographies, to name a few of the dimensions of diversification. Liquidity is managed prudently, and much care is spent ensuring proper strategy, asset, and liability alignment. We do have a modest illiquidity budget, as you can see, which we use selectively and opportunistically to enhance returns and moderate risk. And so, with that, I'll next turn it over to Ryan Lobdell to take us through the strategies within DSP and the history and evolution of the portfolio. Ryan. Thanks, Tim. For the record, Ryan Lobdell, Investment Officer with Diversifying Strategies. So, the next few slides will review the focus of DSP, its strategy universe, how the portfolio has changed over time, and look at current portfolio diversification. So, first here, as Tim mentioned, the objective for diversifying strategies is to identify strategies and managers that produce alpha-oriented returns, which are uncorrelated to traditional assets and the rest of the OPERF asset classes. Here we show an example framework for understanding investment return components, highlighting alpha at the top as the focus of DSP. Alpha can be thought of, or referred to, as manager skill, and in a more formulaic sense, alpha is the excess returns that a manager produces above a benchmark that's not the result of taking additional market or style risk, such as value or momentum. At a very high level, attributes that allow investment managers to produce alpha can be thought of as either market timing or security selection skill, where market timing skill would be the ability to allocate to or away from an asset class or strategy. In anticipation of new or continuing market moves, and security selection skill being the ability to correctly identify over- or undervalued securities before the market comes to the same view. On slide seven, we highlight the four broad categories which DSP seeks to produce alpha: relative value, directional, equity long short, and event driven, each with an example trade and summary which I'll briefly highlight. First, on the top left, relative value strategies seek to profit from the mispricing of related securities across global market indices and/or individual securities. Thus, skill in this category is primarily the result of security selection. Next, directional strategies on the top right, the focus is generating returns through market timing skills, whereby they successfully anticipate market moves primarily across global market indices. On the bottom left, equity long short strategies, similar to relative value, exhibit their skill through security selection by taking long positions in undervalued securities and short positions in overvalued securities. And lastly, event driven strategies seek to profit from temporary mispricings in securities of companies undergoing significant corporate actions such as mergers or restructurings. Across DSP, managers either focus on one of these categories or invest across multiple of them. On slide eight, we see how the DSP has diversified across these categories over time, with notes on major milestones or evolutions for the portfolio. First, an allocation to DSP was first approved in 2011 as a subcomponent of the alternatives portfolio, which included both DSP and real assets. Since then, the DSP has increased. The target to the DSP has increased three times and most recently reaffirmed in September of this year at 7.5%. While the initial allocation and build-out was focused on risk premia, the portfolio began to undergo major changes in late 2021, which included both DSP and real assets being broken out into distinct allocations, the start of evolving the portfolio to an absolute return orientation and related changes to objectives, guidelines, and benchmark for the portfolio to match.
+```
+
+**OpenAI gpt-4o-transcribe-diarize**
+
+```text
+[00:00:00] Speaker A: Welcome to the October 21st OIC meeting.
+[00:00:05] Speaker A: To get us started,
+[00:00:07] Speaker A: did you all review the minutes from the last meeting?
+[00:00:12] Speaker B: Yes.
+[00:00:13] Speaker A: Any comments,
+[00:00:14] Speaker A: questions,
+[00:00:15] Speaker A: motion to approve?
+[00:00:20] Speaker B: Second.
+[00:00:21] Speaker A: All in favor?
+[00:00:23] Speaker B: Aye.
+[00:00:23] Speaker A: All right, so the minutes of the last meeting,
+[00:00:26] Speaker A: September 2nd.
+[00:00:27] Speaker A: of being approved.
+[00:00:29] Speaker A: Moving over to committee reports.
+[00:00:34] Speaker C: Starting with a $50 million investment to notable capital 10,
+[00:00:39] Speaker C: $200 million to Arga Emerging Markets Equity,
+[00:00:43] Speaker C: $280 million to Brookfield Infrastructure Fund 6,
+[00:00:48] Speaker C: $50 million to Brookfield Global Co-Invest.
+[00:00:52] Speaker C: $75 million to FFL Capital Partners 6.
+[00:00:55] Speaker C: That's all for OPERF and on behalf of the Common School Fund,
+[00:00:59] Speaker C: $10 million to Notable Capital 10 and $20 million to Brookfield Infrastructure Fund 6.
+[00:01:05] Speaker A: Correct.
+[00:01:07] Speaker A: Okay.
+[00:01:08] Speaker A: I'd like to invite Team Kane with the diversifying strategies to share the OPERF review.
+[00:01:17] Speaker D: All right. Good morning, Chair Acklin-Ferry and council members.
+[00:01:19] Speaker D: For the record,
+[00:01:22] Speaker D: is my account?
+[00:01:22] Speaker D: Can you hear me okay?
+[00:01:23] Speaker D: Okay, great.
+[00:01:25] Speaker D: All right. For the record,
+[00:01:27] Speaker D: Tim King,
+[00:01:28] Speaker D: senior investment officer for the Diversifying Strategies Portfolio, or DSP, as you'll hear to us refer to it today.
+[00:01:36] Speaker D: The next topic for discussion is the OPRF.
+[00:01:39] Speaker D: ESP annual review and forward plan.
+[00:01:42] Speaker D: And I'm excited today to be joined by two new colleagues in presenting to you all.
+[00:01:48] Speaker D: Ryan Lobdell directly to my right and Scott Wickizer two down on my right.
+[00:01:53] Speaker D: Both Ryan and Scott joined us in 2026 and this will be their first time presenting to the council today.
+[00:01:59] Speaker D: We're also joined by two familiar faces from our all-born consulting team,
+```
+
+**Deepgram Nova-3**
+
+```text
+[00:00:00] Speaker 1: Welcome to the October
+[00:00:02] Speaker 1: 21
+[00:00:04] Speaker 1: OIC meeting.
+[00:00:06] Speaker 1: To get us started,
+[00:00:08] Speaker 1: did you all review
+[00:00:10] Speaker 1: the minutes from the last meeting?
+[00:00:12] Speaker 1: Yes.
+[00:00:13] Speaker 1: Any comments, questions?
+[00:00:17] Speaker 1: Motion to approve?
+[00:00:20] Speaker 1: Second.
+[00:00:21] Speaker 1: All in favor? Aye. Right. So the minutes of the last meeting, September 2,
+[00:00:28] Speaker 1: have been approved.
+[00:00:30] Speaker 1: Moving over to committee reports.
+[00:00:33] Speaker 1: Rex?
+[00:00:34] Speaker 2: Hey.
+[00:00:35] Speaker 2: Starting with a $50,000,000
+[00:00:37] Speaker 2: investment to Notable Capital Ten,
+[00:00:40] Speaker 2: 200,000,000
+[00:00:41] Speaker 2: to ARGA Emerging Markets Equity,
+[00:00:44] Speaker 2: 280,000,000
+[00:00:46] Speaker 2: to Brookfield Infrastructure Fund six,
+[00:00:49] Speaker 2: 50,000,000 to Brookfield Global Co Invest,
+[00:00:52] Speaker 2: 75,000,000
+[00:00:53] Speaker 2: to FFL Capital Partner six.
+[00:00:56] Speaker 2: That's all for OPERF. And on behalf of the Common School Fund, 10,000,000 to Notable Capital ten,
+[00:01:01] Speaker 2: and 20,000,000 to Brookfield Infrastructure Fund six.
+[00:01:05] Speaker 2: Rex?
+[00:01:08] Speaker 1: K.
+[00:01:09] Speaker 1: I'd like to invite team Kane with the diversifying strategies to share the
+[00:01:14] Speaker 1: OPERF review.
+[00:01:17] Speaker 3: Alright. Good morning, chair Akankari and council members. For the rec
+[00:01:22] Speaker 3: is mic on? Can you hear me okay? Okay. Great.
+[00:01:26] Speaker 3: Alright. For for the record, Tim Kain, senior investment officer for the Diversifying Strategies Portfolio or DSP,
+[00:01:33] Speaker 3: as you'll hear to us refer to it today.
+[00:01:36] Speaker 3: The next topic for discussion is the OPERF
+[00:01:39] Speaker 3: DSP annual review and forward plan.
+[00:01:42] Speaker 3: And I'm excited today to be joined by two new colleagues in presenting,
+[00:01:47] Speaker 3: to you all, Ryan Lobdell,
+[00:01:50] Speaker 3: directly to my right, and Scott Wickeiser,
+[00:01:52] Speaker 3: two down on my right. Both Ryan and Scott joined us in 2026, and this will be their first time presenting to the council today.
+[00:01:59] Speaker 3: We're also joined by two familiar faces from our Alborn consulting team, Steve Kennedy and Justin Deerling.
+```
+
+### Window starting 01:00:00 (120 seconds)
+
+**OpenAI whisper-1**
+
+```text
+[01:00:01] been talking about a lot, at least during my tenure on OIC, has been what's the right premium,
+[01:00:08] right? We talk a lot about the issue of the Russell 3000 plus three, right, that seems aggressive.
+[01:00:18] and pretty hard to meet and is higher than many of our peers do, for example. So I will freely
+[01:00:26] admit I came back from vacation Saturday night. I have not read the entire presentation today
+[01:00:31] for today. So are you going to talk a little bit about how you think about picking a premium?
+[01:00:39] Yeah, and we can just touch on it here shortly, but we do have a slide on private equity.
+[01:00:43] Great. I'm happy to wait. I just want to put the question on the table because it is something I've
+[01:00:49] thought about a fair amount. Yeah, we do look at past performance. We also look at our capital
+[01:00:55] market assumptions, right? And so as part of the asset liability study, we had an expected return
+[01:01:00] for private equity and expected return for public equity. And so we look at a mosaic of factors to
+[01:01:06] determine what the right premium is. We also look at institutional practices as well, which range,
+[01:01:12] tend to range from 2% to 3%. But it also has to translate back to, well, what were our assumptions
+[01:01:18] in the liability study and how does that compare to actual performance? And ultimately, it results
+[01:01:25] in that sort of analysis. The other factor we'll talk about on private equity is not only the
+[01:01:30] premium, it's the reference point, right? Right now, you all use Russell 3000. If it's an opportunity
+[01:01:37] cost, should we consider the MSCI ACWI? Because ultimately, you're invested in the global equity
+[01:01:43] portfolio. And so there's going to be a number of factors we'll be discussing for the December
+[01:01:49] meeting on that as well. That's a great question. All right. And so on the next page here,
+[01:01:59] here we take, we apply the SAMURAI framework to OPERF's benchmarks. And on the left, you could
+```
+
+**OpenAI gpt-transcribe**
+
+```text
+[01:00:18] And pretty hard to meet, and is higher than many of our peers do, for example. So I will freely admit I came back from vacation Saturday night. I have not read the entire presentation for today. So are you going to talk a little bit about how you think about picking a premium? Yeah, and we can just touch on it here shortly, but we do have a slide on private equity. Okay, great. I'm happy to wait. I just want to put the question on the table because it is something I've thought about a fair amount. Yeah, we do look at past performance. We also look at our capital market assumptions, right? And so as part of the asset liability study, we had an expected return for private equity and expected return for public equity. And so we look at a mosaic of factors to determine what the right premium is. We also look at institutional practices as well, which tend to range from two to three percent. But it also has to translate back to, well, what were our assumptions in the liability study, and how does that compare to actual performance, and ultimately results in that sort of analysis. The other factor we'll talk about in private equity is not only the current premium, it's the reference point, right? Right now you all use Russell 3000. If it's an opportunity cost, should we consider the MSCI ACWI? Because ultimately you're invested in the global equity portfolio. And so there's going to be a number of factors we'll be discussing through for the December meeting on that as well. That's a great question. All right. And so on the next page here, here we apply the Samurai framework to OPERF's benchmarks. And on the left, you can see public equity and fixed income are all shaded in green, as the characteristics you would expect to have from traditional market indices. As we move to the right into private markets and into diversifiers, you see fewer of those green shaded boxes, and that's expected given what we discussed around private markets. I'm not going to focus on any given box here, but I did want to highlight that the quality of the benchmark is not determined by how many characteristics here are shaded green, but what matters most is if the benchmark aligns with the ultimate objective of your asset class while understanding the limitations that the benchmark has. So if we turn to the next page, here we bring it all together where we show OPERF's benchmark framework. And the top table here, we're highlighting three benchmarks that helps the OIC assess performance across different lenses. The first one being the reference portfolio, which is a traditional stock-bond portfolio, and that's really asking the big picture question that by moving beyond traditional stocks and bonds, have we been able to add value through diversifiers, through active management? The second benchmark is the policy benchmark, which reflects the council's approved asset allocation, and it measures how the portfolio has done relative to the policy index. But within the policy benchmark, it's built by asset class benchmarks, and those asset class benchmarks are there for us to measure: is the asset class performing in line with what's intended? Is it delivering what's intended in its role? And then the third one is peer universes, and that just goes a level deeper where we're assessing how did portfolio construction, did overall implementation add value. Now, the bottom table brings up another important factor, which is around time horizon. Now, you have some benchmarks that are good benchmarks to assess both short-term and long-term performance. But there are some benchmarks here on this list that may not be as useful over the short term to assess, such as the opportunity cost benchmark as well for private equity, as well as the real assets benchmark, where additional secondary benchmarks are useful to complement that long-term assessment. So these are all appropriate over the long term to assess the role of the asset class. But to help assess the short-term performance or short- to mid-term, medium-term performance, secondary benchmarks may be helpful, like peer universes, for example. So again, it's just a good understanding to assess what are the strengths and limitations. Any questions on that before we jump into each asset class? Just stating the obvious here, following your comments, if you looked at where the Xs are, these are asset classes that are also supposed to play a role as a long-term play in the portfolio. And so a fair amount of the discussion around benchmarks, at least in my own opinion, this is not an OIC-mandated opinion, but I've found to be difficult because really what matters to beneficiaries is absolute returns. And so we understand the role of benchmarks, and we understand what we're trying to attribute and justify in terms of skill and fees and so forth. But at the end of the day, it is absolute, and over the long run, very few short-term benchmarks are going to be helpful in understanding the risk premium or the risk inherent in a private equity strategy or real assets, for that matter. More of a statement, not a question. I think those points are great. And, you know, one question we've had over the last couple of years, or thinking about, you know, private equity has underperformed public equity, and a lot of institutional clients are asking, you know, how should we assess the success of this asset class, right? And again, it really speaks to a number of factors. One is really on an absolute return, like you just highlighted. You think about, well, what was our capital market assumption? What did we expect from private equity? And majority of institutional portfolios generated, you know, above 12, you know, strong double-digit performance historically over the long term. And so it's meeting that absolute return. That's what we expect. We didn't expect public equity to return 20%, right? And so it's really taking a step back and saying, did it perform in line with what we would expect? Then you move on to, well, how did it do relative to public equities over the long term to really justify taking that illiquidity? And then you compare, well, how did we do relative to implementation, and how did that compare to peer universe? So it really, you need to use multiple benchmarks to help complete the picture of the assessment. Great. Well, I will hand it off to Brandon to go over this. Thank you, Renee. So for the next section, we'll present the benchmark approach for each of the underlying asset classes to just better understand the thought process behind why the benchmark was used. First, beginning with the public markets and public equity. The current policy benchmark is the MSCI All Country World Investable Market Index. This is the broadest measure of public equities that covers approximately 99% of the investable stock market, with about 8,000 constituents across U.S., international developed, and emerging markets. You see the table on the right, as Renine alluded to in the beginning, Aon conducted a study of investment policy statements for 50 largest public funds in the U.S., and these are the results of this study. And you see in the top right table that the most commonly used benchmark for public funds that have public global equity exposure is the MSCI All Country World Investable Market Index. And then you can see the table on the left where we look at the properties of the benchmark, and consistent with a public market index, all of those underlying properties of the benchmark are valid. Hence, we believe this is the most appropriate measure for public equities. Next, staying in public markets, we have the fixed income asset class. The current policy benchmark is the Bloomberg Aggregate Bond Index. This is the broadest measure of the U.S. investment grade fixed income market, which includes U.S. Treasuries, investment grade credit, and agency mortgage-backed securities. You see the pie chart on the top that other, of about 1%, includes asset-backed securities. And similar to that of public equity, the Bloomberg Aggregate Bond Index is the most commonly used benchmark for public funds that have U.S. investment grade fixed income exposure. And again, similar to public equity, when we look at the table on the left, given it is a public market and easier to The benchmark public markets, you see that the Bloomberg Aggregate Bond Index, all of the underlying properties of that benchmark are valid. Now we'll get to what we consider more challenging benchmarking approaches with the alternatives and private markets. We start with private equity, and as Renine noted,
+```
+
+**OpenAI gpt-4o-transcribe-diarize**
+
+```text
+[01:00:05] Speaker E: has been what's the right premium,
+[01:00:08] Speaker E: right?
+[01:00:08] Speaker E: We talk a lot about the issue of the Russell 3000 plus three,
+[01:00:13] Speaker E: right,
+[01:00:14] Speaker E: that seems aggressive.
+[01:00:18] Speaker A: and pretty hard to meet and is higher than many of our peers do,
+[01:00:23] Speaker A: for example.
+[01:00:24] Speaker A: So I will freely admit I came back from vacation Saturday night.
+[01:00:28] Speaker A: I have not read the entire presentation today for today.
+[01:00:35] Speaker A: Are you going to talk a little bit about how you think about picking a premium?
+[01:00:39] Speaker B: Yeah, and we can just touch on it here shortly, but we do have a slide on our equity
+[01:00:43] Speaker A: great.
+[01:00:43] Speaker B: work.
+[01:00:44] Speaker A: I'm happy to wait.
+[01:00:45] Speaker A: I just want to put the question on the table because it is something I've thought about a fair amount.
+[01:00:51] Speaker B: Yeah, we do look at past performance. We also look at our capital market assumptions,
+[01:00:56] Speaker B: right?
+[01:00:56] Speaker B: And so as part of the asset liability study,
+[01:00:58] Speaker B: we had an expected return for private equity and expected return for public.
+[01:01:02] Speaker B: public equity.
+[01:01:02] Speaker B: And so we look at a mosaic of factors to determine what the right premium is. We also look at institutional practices as well, which range, tend to range from two to three percent.
+[01:01:14] Speaker B: But it also has to translate back to, well, what were our assumptions in the liability study and how does that compare to actual performance and ultimately result in that sort of analysis.
+[01:01:27] Speaker B: The other factor we'll talk about in private equity is not only the pure premium,
+[01:01:31] Speaker B: it's the reference point,
+[01:01:32] Speaker B: right?
+[01:01:33] Speaker B: Right now, you all use Russell 3000.
+[01:01:35] Speaker B: If it's an opportunity cost,
+[01:01:37] Speaker B: should we consider the MSCI ACWI? Because ultimately you're invested in the global equity portfolio.
+[01:01:43] Speaker B: And so there's going to be a number of factors we'll be discussing for the December meeting on that as well.
+[01:01:51] Speaker B: That's a great question.
+[01:01:54] Speaker B: All right.
+[01:01:56] Speaker B: And so on the next page here,
+[01:01:59] Speaker B: here we take, we apply the samurai framework to OPRF's benchmarks.
+```
+
+**Deepgram Nova-3**
+
+```text
+[01:00:06] Speaker 4: has been what's the right premium? Right? We talk a lot about
+[01:00:11] Speaker 4: the the issue of the Russell 3,000 plus three,
+[01:00:14] Speaker 4: right, that that
+[01:00:16] Speaker 4: seems aggressive
+[01:00:18] Speaker 4: and pretty hard to meet and is higher than many of our peers
+[01:00:23] Speaker 4: do, for example. So
+[01:00:26] Speaker 4: I will freely admit, I came back from vacation Saturday night. I have not read the entire presentation today... For today.
+[01:00:33] Speaker 4: So
+[01:00:34] Speaker 4: are
+[01:00:35] Speaker 4: you gonna talk a little bit about how you think about picking a premium?
+[01:00:39] Speaker 11: Yeah. And we can just touch on it here shortly, but we do have a slide on private equity where I'm happy to I'm happy to wait. I just wanna put the question on the table because it is something I've thought about a fair amount. Yeah. We do look at past performance. We also look at our capital market assumptions. Right? And so as part of the asset liability study,
+[01:00:58] Speaker 11: we had an expected return for private equity and expected return for public equity.
+[01:01:03] Speaker 11: And so
+[01:01:04] Speaker 11: we look at a mosaic of factors to determine what the right premium is. We also look at institutional practices as well, which ranged... Tend to range from two to 3%.
+[01:01:14] Speaker 11: But it also has to translate back to, well, what were our assumptions in the liability study, and how does that compare to actual performance?
+[01:01:22] Speaker 11: And,
+[01:01:23] Speaker 11: ultimately, results in that sort of analysis.
+[01:01:27] Speaker 11: The other factor we'll talk about in private equity is not only the pure premium, is it the... It's the reference point. Right? Right now, you all use Russell 3,000.
+[01:01:36] Speaker 11: If it's an opportunity cost,
+[01:01:38] Speaker 11: what... Should we consider the MSCI ACWI? Because, ultimately, you're invested in the global equity portfolio. And so there's gonna be a number of factors we'll be discussing
+[01:01:47] Speaker 11: through... For the December meeting on on that as well.
+[01:01:51] Speaker 11: That's a great question.
+[01:01:55] Speaker 11: Alright.
+[01:01:57] Speaker 11: And so on the next page here,
+```
+
+### Window starting 01:50:00 (120 seconds)
+
+**OpenAI whisper-1**
+
+```text
+[01:50:04] And I just think it's important to be really clear about that, and I see a bunch of people nodding about that.
+[01:50:12] So I just want to put that on the record to say let's be clear about what we're actually saying here.
+[01:50:19] We're making the best choice we can in this context.
+[01:50:25] I'm technically deficient here, and I want to affirm that, but also affirm the presentation that our partners at AON had done.
+[01:50:33] And I think they made it very clear that in the overall scheme of things that no benchmark is perfect.
+[01:50:42] That's why in several responses to comments and questions from the council,
+[01:50:49] they said that is why we are proposing and suggest and recommend a secondary benchmark, which is attributed.
+[01:50:58] I think one of the things that gets lost in all this, again, is that benchmarks should be aligned not only with the asset class and whatever you're measuring in that performance,
+[01:51:11] but also what does the team find useful in helping them understand how they're tracking.
+[01:51:20] We do have recommendations like the real assets where it may not be perfect, and you could argue that you can take a weighted of publicly traded infrastructure.
+[01:51:33] This is an example. I'm not saying we're doing this and or should do this.
+[01:51:38] I'm just making another point that if you took real assets and did a weighted index of publicly traded infrastructure and commodities,
+[01:51:48] commodity ETFs, 30 percent, 70 percent, as it is allocated currently in the portfolio in that real asset category, that will be useful internally for their assessment.
+```
+
+**OpenAI gpt-transcribe**
+
+```text
+[01:50:24] I'm technically deficient here, and I want to affirm that, but also affirm the presentation that our partners at Aon had done. And I think they made it very clear that in the overall scheme of things, that no benchmark is perfect. That's why, in several responses to comments and questions from the council, they said that is why we are proposing and suggest and recommend a secondary benchmark, which is attributed. I think one of the things that gets lost in all this, again, is that benchmarks should be aligned not only with the asset class and whatever you're measuring in that performance, but also what does the team find useful in helping them understand how they're tracking. We do have recommendations like the real assets, where it may not be perfect, and you could argue that you can take a weighted of publicly traded infrastructure. This is an example. I'm not saying we're doing this and/or should do this. I'm just making another point that if you took real assets and did a weighted index of publicly traded infrastructure and commodities, commodity ETFs, 30%, 70%, as it is allocated currently in the portfolio in that real asset category, that will be useful internally for their assessment. However, the recommendation of CPI plus whatever premium is also useful because when we go publicly. To compare ourselves with other systems, that's the benchmark that's commonly used. And whether it's right or wrong or appropriate, it still is a useful purpose for apples-to-apples comparison with our peers. And so the broader point in all this is that while the benchmarks are not perfect, they serve different purposes in different contexts. And one of them should be, one, what is useful internally for the OST staff, and then, two, what is useful for comparing in terms of absolute performance with our peers in other state systems, and then in terms of what is going to be commonly used for just overall relative performance. And so there's different things, and I would just say that hopefully in my rambling that I've affirmed both what you've said and what Brendan and Renina have said. Yeah, thank you, Madam Chair. So on this forward-looking calendar, should it say something about benchmarks and our policy book, or I'm not seeing that here in our December. I think that will be baked into the-- Is that in the operations review? I see an operations review. I see fixed income. I see OPERF performance. Not in there. Thank you. I want to say thank you for those comments. And again, I think it was Tim's slide that said investment management is part art, part science. And, you know, just a reminder, we are a policy-setting council. We are working, like you said, Treasurer, with the best that we have. And so-- I appreciate that we are wrestling with these questions, and if we sat back and we were comfortable and lax about what we're doing, that would actually be a terrible thing. So I think let's keep feeling that pressure and continue to push ourselves as a council and stay accountable to our beneficiaries. All right, and moving on to the last section of the meeting, which is public comments. We have two public comments today. We have Mike Powers and Steve Demarest. If there's anyone else who wanted to speak but you didn't write, let me know. Please come up to the podium. So just a TS up, this portion of the agenda provides public members in attendance the opportunity to address the council. Comments made or topics raised during the public comment period may be added to a future agenda at the discretion of the council. No discussion or action can be taken on non-agenda items at this meeting. This is not an opportunity for open dialogue between attending public members and the council. We have allotted both of you three minutes, so please be mindful of this time, and I will stop you at the three-minute mark. You'll hear the alarm. Please introduce yourselves and the organization you're with before you get going. Calling for transparency in OPERF investments and for a transition from carbon-intensive investments to clean energy assets. OPERF's private equity portfolio is a barrier to realizing those policies. While investments with private equity asset managers are public information, the details of funds invested in are not. Ideally, PERS members and beneficiaries should be able to identify, evaluate, and discuss the risks of their investments because of the conditions of private equity investments, they cannot fully do so. Therefore, there is a heightened imperative that the OIC and investment staff, on acting on behalf of beneficiaries, demand clear and complete information before investing in private equity funds. This imperative is made all the more acute by the private equity stakeholder projects report showing that many firms do not fully disclose their fossil fuel exposure, emissions, or plans for moving toward cleaner energy. While the PESP report cannot identify which funds include OPERF investments, the report found that most of the private equity funds studied, including those managing OPERF investments, have made limited progress on climate goals, transition planning, and transparency. PERS members and beneficiaries are relying upon OIC to set high standards for the firms it invests with and reduce investments in firms that fail to meet those standards. Many of the firms in the report own pipelines, oil and gas infrastructure, and fossil fuel power plants. OIC must consider whether these investments are prepared for the future economy. Oregon workers deserve investments that are positioned for long-term growth, not industries facing growing risk and uncertainty. I thank the OIC members for their service and Treasury's investment staff for their hard work, and thank you for the opportunity to comment. Those are my prepared remarks. I'm going to use my available time to make some off-the-cuff remarks regarding benchmarks, if I may. I encourage OIC to preserve benchmarks to reflect the purpose of the asset class and not to drift into benchmarks that are simply convenient for the class. That's all. Thank you. Chair Akintore, Treasurer Steiner, and members of the Oregon Investment Council, my name is Mike Powers, and I'm an advocate with our union, SEIU Local 503. Thank you for the opportunity to provide public comment. We thank the OIC and the Treasury for your hard work on behalf of our members. I know that we agree that the Oregon Public Employee Benefit Fund, OPERF, investments should help provide strong, lasting returns for retirees without adding avoidable financial risks. This is why the 2026 Private Equity Climate Risk Scorecard deserves your serious consideration. It studied 20 private equity firms that manage $7.3 trillion. Critically, the report found that the typical oil and gas fund returned only 2% more than investors put in. After inflation, investors lost money on average. OPERF has investments in 11 of the 20 firms studied. These findings raise serious questions about whether these investments offer the lasting value our retirees need and whether they should be included in the OPERF portfolio. Climate change already brings higher costs from fires, floods, storms, insurance, damage to roads and other infrastructure. These costs impact our communities, the economy, and OPERF investment returns. While private equity firms have large fossil fuel holdings, they often share very little information about them. The scorecard gives us a clear picture of these investments and their possible impacts. We ask the Council and investment staff to review whether private equity investments in fossil fuels serve OPERF and its members. The Council should set clear climate and transition standards for investment managers, expect them to make real progress, and reduce investments with managers that fall short. Workers and retirees deserve a pension fund that plans for climate risks and protects their retirement security. Thank you for your consideration. Thank you both for your remarks, and with that, that concludes our October 21st meeting. So thank you all, and have a great rest of your week.
+```
+
+**OpenAI gpt-4o-transcribe-diarize**
+
+```text
+[01:50:06] Speaker A: I just think it's important to be really clear about that. And I see a bunch of people nodding about that.
+[01:50:12] Speaker A: So I just want to put that on the record to say, let's be clear about what we're actually saying here.
+[01:50:19] Speaker A: We're making the best choice we can in this context.
+[01:50:25] Speaker A: I'm technically deficient here,
+[01:50:26] Speaker A: and I want to affirm that but also affirm the presentation that our partners at Aon had done.
+[01:50:33] Speaker A: And I think they made it very clear that in the overall scheme of things that no benchmark is perfect.
+[01:50:42] Speaker A: That's why in several responses to comments and questions from the council,
+[01:50:48] Speaker A: they said that is why we are proposing.
+[01:50:51] Speaker A: and suggest and recommend a secondary benchmark,
+[01:50:55] Speaker A: which is attributed,
+[01:50:57] Speaker A: I think one of the things that gets lost in all this, again,
+[01:51:00] Speaker A: is that benchmarks should be aligned not only with the asset class and whatever you're measuring in that performance,
+[01:51:11] Speaker A: but also what does the team find useful in helping them understand how they're tracking.
+[01:51:18] Speaker A: Um,
+[01:51:19] Speaker A: we do have recommendations like the real assets,
+[01:51:24] Speaker A: uh,
+[01:51:25] Speaker A: where it may not be perfect and you could argue that you can take a weighted of publicly traded infrastructure.
+[01:51:33] Speaker A: This is an example. I'm not saying we're doing this and,
+[01:51:37] Speaker A: or should do this.
+[01:51:38] Speaker A: I'm just making another point that if you took real assets and did a weighted.
+[01:51:44] Speaker A: index of publicly traded infrastructure and commodities,
+[01:51:48] Speaker A: commodity ETFs, 30% to 70% as it is allocated currently in the portfolio in that real asset category.
+[01:51:56] Speaker A: That will be useful internally for their assessment.
+```
+
+**Deepgram Nova-3**
+
+```text
+[01:50:04] Speaker 4: And
+[01:50:06] Speaker 4: I just think it's important to be really clear about that, and I see a bunch of people nodding
+[01:50:12] Speaker 4: about that. So I just wanna put that on the record to say,
+[01:50:16] Speaker 4: let's be clear about what we're actually saying here. We're making the best choice we can in this context.
+[01:50:24] Speaker 10: I'm
+[01:50:25] Speaker 10: technically deficient here.
+[01:50:27] Speaker 10: And I wanna affirm that, but also affirm the presentation that our partners at Aon
+[01:50:33] Speaker 10: had done. And
+[01:50:35] Speaker 10: I think they made it very clear that
+[01:50:38] Speaker 10: in in the overall scheme of things that no benchmark is perfect. That's why. And in several
+[01:50:45] Speaker 10: responses
+[01:50:45] Speaker 10: to comments and questions from the the council,
+[01:50:49] Speaker 10: they said that is why we are proposing and suggest and recommend
+[01:50:54] Speaker 10: a secondary benchmark,
+[01:50:56] Speaker 10: which is is attributed.
+[01:50:58] Speaker 10: I think one of the things that gets lost in all this, again, is that
+[01:51:03] Speaker 10: benchmarks
+[01:51:05] Speaker 10: should be
+[01:51:06] Speaker 10: aligned not only with the asset class and and whatever you're measuring in that performance,
+[01:51:12] Speaker 10: but also
+[01:51:13] Speaker 10: what does the team
+[01:51:14] Speaker 10: find useful in helping them understand how they're tracking.
+[01:51:20] Speaker 10: We do have
+[01:51:22] Speaker 10: recommendations like the real assets,
+[01:51:25] Speaker 10: where it may not be perfect,
+[01:51:28] Speaker 10: and you could argue that you can take
+[01:51:31] Speaker 10: a weighted of publicly traded infrastructure.
+[01:51:34] Speaker 10: This is an example. I'm not saying we're doing this and or should do this. I'm just making another point that if you took real assets and did a weighted
+[01:51:44] Speaker 10: index of publicly traded infrastructure and commodities,
+[01:51:48] Speaker 10: commodity ETFs,
+[01:51:50] Speaker 10: 30%, 70% as it is allocated currently in the portfolio in that real asset category,
+[01:51:57] Speaker 10: that will be useful
+[01:51:59] Speaker 10: internally
+```
+
+## Reviewer scores (1 to 5, from scoring/rubric.md)
+
+Scores come from reading the transcripts, not from the statistics tables. Each one is backed by examples below and, in more detail, in `docs/superpowers/notes/scoring-evidence.md`. Times are hours:minutes:seconds into the recording. gpt-transcribe returned no timestamps, so its examples are located by matching text against the other three.
+
+| Contender | Completeness | Speakers | Names and jargon | Sound cues | Readability | Notes |
+|---|---|---|---|---|---|---|
+| OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | One sentence looped three times at 01:33:22 to 01:33:48, replacing a passage it dropped; no speaker labels; many name and word errors |
+| OpenAI gpt-transcribe | 5 | 1 | 4 | 1 | 2 | Best wording and names, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
+| OpenAI gpt-4o-transcribe-diarize | 4 | 2 | 2 | 1 | 3 | Has turns and speaker letters, but letters restart every 10 minutes and swap within a part; weakest on names; long unpunctuated stretches |
+| Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | Only contender with speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words |
+
+Delivery (page structure, language, contrast, skip link, reflow) was scored by the automated audit and is not re-scored here: all four pages scored 100 in Lighthouse with no axe violations. Those tools cannot judge whether the words are right, who is speaking, or whether a 1,500-word paragraph is usable, which is why the scores above differ so much while the audit results are identical.
+
+### Score notes
+
+**OpenAI whisper-1**
+
+- Completeness 3. At 01:33:22, 01:33:38 and 01:33:48 the same sentence ("The fund was formed under 656. It's operationally controlled by the safe corporation...") appears three times. The other three services have one copy followed by a different sentence about governance ("the Oregon Investment Council formulates policy... INB 1001... 1002"), which whisper-1 dropped. At 00:48:58 it adds a phrase none of the others have ("to make sure that we're not, you know, we're not, you know"). At 00:01:20 it leaves out a microphone check ("is mic on? Can you hear me okay?") that the other three kept.
+- Speakers 1. No labels. Speaker changes are invisible: at 00:41:05 "Thank you for the questions." is followed at 00:41:10 by a different person with nothing to mark the change.
+- Names and jargon 2. The presenter Tim Kane is "Tim Cain" (00:01:20) and "Team Cain" (00:01:05); the chair, Akintore in the minutes, is "Akinfore" and "Aikentor"; the consultant Albourne is "Allborn" throughout; Wickizer is "Wickiser"; Jalajel is "Jalajul"; SAIF is "safe" or "SAFE". Ordinary words that change the meaning are also wrong: "capital marketing efficiencies" for "capital market inefficiencies" (00:02:39), "CPI plus agreement" for "CPI plus a premium" (01:20:26), "organs" for "Oregon's" (01:33:07), "SCIU" for "SEIU" (01:57:49). Correct: Lobdell, Kennedy, Steiner, McCreary, Patterson, Howard.
+- Sound cues 1. None.
+- Readability 3. Punctuated and lightly cleaned of false starts, with a timestamp every few seconds, but lines break mid-sentence (00:00:00 "did you all review" continues at 00:00:10 "the minutes from the last meeting?"), and there are 1,171 short lines with no grouping by speaker.
+
+**OpenAI gpt-transcribe**
+
+- Completeness 5. A word-by-word alignment against the other three found no missing or added stretch of 10 or more words, no looped lines and no text over silence. Cut-off speech is marked with a dash (for example "can we go back to--" near 01:20:20). This was not checked against the audio.
+- Speakers 1. No labels, and speaker changes run on inside one paragraph. Near 00:41:05 the presenter's "Thank you for the questions." runs straight into a council member's "Tim, Scott, Ryan, thank you for the presentation".
+- Names and jargon 4. The best of the four: the only one with "Tim Kane" both times, "Diversifying Strategies" in Ryan Lobdell's introduction (the other three wrote "Diverse Bank Strategies"), "Jalajel", "Akintore" (once), "Albourne" (four times) and "SAIF" (eight times), plus "OPERF", "ORS 656", "SEIU" and "capital market inefficiencies". It is not consistent: the chair is also "Akimpari", Albourne is also "Allborn" (three times), SAIF is also "SAFE" (11 times), and Wickizer, Deierling and McCreary are wrong ("Wickeiser", "Deerling", "McCrary").
+- Sound cues 1. None.
+- Readability 2. Sentences and capitals are clean, but the service returned no timestamps, so each of the 12 parts is a single paragraph of 1,294 to 1,619 words under a heading such as "Part starting at 01:30:28". With no turns, a reader cannot tell who is speaking or find a moment in the meeting.
+
+**OpenAI gpt-4o-transcribe-diarize**
+
+- Completeness 4. No dropped passage was found by alignment, and the one repeated sentence ("Hence that liquidity premium of 50 basis points", 01:16:05) is also in Deepgram, so the speaker said it twice. Several phrases are garbled in ways that change the sense: "September 2nd. of being approved" (00:00:23), "is my account?" for "is mic on?" (00:01:17), "The next topic for discussion is the OPRF. ESP annual review" (00:01:36), and a stray one-word turn "corporate" at 01:43:44.
+- Speakers 2. Letters exist but are not reliable. They restart in each 10-minute part (the chair is Speaker A at 00:00:00, Speaker E at 00:51:57 and Speaker C at 02:00:14). They change mid-sentence at part boundaries (Ryan Lobdell goes from Speaker D to Speaker A at 00:09:59; Justin from C to A at 00:30:24). They also swap inside a part: Speaker D is both Tim Kane and Ryan Lobdell in the first part (00:06:30), Speaker B is Tim Kane at 00:40:05 and a council member at 00:41:10, and Speaker B is the chair at 01:32:11 and Jamie McCreary at 01:32:33.
+- Names and jargon 2. "Chair Acklin-Ferry" (00:01:17), "Tim King" (00:01:27), "Brian Lobdell" (00:06:30), "Renee Gelagio" for Jalajel (00:52:14), "Thanks, Sue" for Steve (00:30:38), "OIT to reserve benchmarks" for "OIC to preserve benchmarks" (01:57:23). It wrote "OPRF" 18 times and "OPERF" only twice. It is the only one with "Wickizer" right. This service was the only one sent no list of key terms (the request format used for it does not take one), which probably explains the OPERF errors.
+- Sound cues 1. None.
+- Readability 3. Has timestamps and speaker turns, but punctuation drops out for long stretches: 61 runs of 30 or more words with no punctuation at all, about 2,800 words in total, against 4 to 15 runs in the others. Examples: "real assets um it seems like i guess i'd like..." (01:20:27) and "all right moving on to the next agenda item..." (00:51:57).
+
+**Deepgram Nova-3**
+
+- Completeness 5. Most words of the four (17,860) because it keeps false starts and repeats ("I I think", "that that"). Alignment found no stretch of 10 or more words that another service has and Deepgram lacks (apart from whisper-1's invented lines), no loops and no text over silence. One small slip: where the chair says "Thanks, Rex" (00:01:05 in the others), it has "Rex?".
+- Speakers 4. The whole file went in one request, so its numbers hold for the whole meeting: Speaker 1 is the chair at 00:00:00 and again at 02:00:14, Speaker 3 is Tim Kane from 00:01:17 to 00:50:47, Jamie McCreary (Speaker 14) and Louise Howard (Speaker 15, 01:38:21) are kept apart, and council members keep their numbers across the meeting (Speaker 6 speaks at 00:14:49, 01:20:20 and 01:53:16). Faults: numbers, not names; short replies from members ("Yes", "Second", "Aye", 00:00:12 to 00:00:23) are folded into the chair's turn; and just before 01:32:36 the presenter's opening "Good morning," is given to the chair.
+- Names and jargon 3. Common terms are right and consistent ("OPERF" 32 times, "ORS", "SEIU", "capital market inefficiencies"), and SAIF is consistently "SAFE" (20 times), which is easy to correct. Names are often wrong: "Akankari" and "Akintor" for Akintore, "Tim Kain" (near 00:01:27), "Wickeiser", "McCreery", "Deerling", "Alborn" and "Allborn", "Ronen" and "Raneen" and "Jalejel". It writes some numbers as words: "ORS six fifty six", "INB one zero zero one", "Local five zero three", "$7,300,000,000,000" for $7.3 trillion (01:57:49).
+- Sound cues 1. None.
+- Readability 4. Clean turns with a speaker number and timestamp, good punctuation, paragraphs of about 110 words. The kept false starts ("for for the record", "to to where the the greatest") and the spelled-out numbers need a tidy-up pass before publication.
+
+**All four, sound cues.** No contender marked any non-speech sound: no gavel, applause, laughter, crosstalk or "[inaudible]". From the text alone it is not possible to say whether such sounds occur; a person has to listen.
+
+## Recommendation
+
+### Provisional ranking (four of six contenders)
+
+1. **Deepgram Nova-3**: the best starting draft.
+2. **OpenAI gpt-transcribe**: the most accurate words and names, but no structure.
+3. **OpenAI gpt-4o-transcribe-diarize**: has structure, but the speaker letters and names cannot be trusted.
+4. **OpenAI whisper-1**: invented a repeated line and dropped a passage, and has no speakers.
+
+Places 2 and 3 are close. They fail in opposite ways: gpt-transcribe has better words with no turns or timestamps, while the diarize model has turns and timestamps with worse words and unreliable labels. Either way a person has to listen to the whole meeting to assign speakers.
+
+### Main failure of each
+
+- **Deepgram Nova-3**: names. Most proper names are misspelled, and it keeps every "I I" and "the the", so it needs a tidy-up pass. Its words otherwise match the other services closely, and nothing was found missing or invented.
+- **gpt-transcribe**: no timestamps and no speakers. Each ten minutes of audio comes back as one block of about 1,500 words, so a person must split it into turns and name each speaker by listening.
+- **gpt-4o-transcribe-diarize**: unreliable speaker letters (they restart every ten minutes and swap within a part), the weakest names, and long stretches with no punctuation. It is also slow: about 35 minutes for a two-hour meeting.
+- **whisper-1**: made-up and missing text. One sentence repeats three times at 01:33:22 to 01:33:48 in place of a governance passage that was dropped, and a short phrase was invented at 00:48:58. Errors of this kind are the hardest to catch, because the text reads smoothly. It has no speaker labels.
+
+### Which needs the least human cleanup
+
+Deepgram Nova-3. It is the only one where the hard structural work is already mostly done: turns are split in the right places, timestamps are present, and the same person keeps the same number from start to finish. The reviewer's job is then to replace "Speaker 1", "Speaker 3" and so on with names or roles (one find-and-replace per speaker after confirming who each is), correct the names against the minutes, and remove false starts. With the other three, the reviewer would have to create or repair the speaker structure across the full two hours.
+
+A practical approach for the next meeting: use Deepgram as the draft, and use the gpt-transcribe text as a second opinion when checking names and unclear words.
+
+### Cost and time
+
+Costs are estimates from the published price per minute, not amounts the vendors reported. Times are the time each service took to return the full transcript.
+
+| Contender | Estimated cost (USD) | Time to transcribe two hours |
+|---|---|---|
+| Deepgram Nova-3 | 0.67 | 17 seconds (whole file in one request) |
+| OpenAI gpt-transcribe | 0.54 | about 2 minutes (12 parts) |
+| OpenAI whisper-1 | 0.72 | about 4.5 minutes (12 parts) |
+| OpenAI gpt-4o-transcribe-diarize | 0.72 | about 35 minutes (12 parts) |
+
+All four together cost about 2.66 USD. At these prices cost does not separate the services; human review time does.
+
+### Limits of this comparison
+
+- **Two contenders missing.** Gemini 3.5 Flash and ElevenLabs Scribe v2 did not run (OpenRouter account balance). The ranking is provisional until they do.
+- **No reference transcript.** Nothing was compared against a human-checked transcript, so no error rate can be given. Where the services disagree, the reviewer used agreement between them and the published minutes; neither proves what was said. No passage was checked against the audio.
+- **One meeting, one reviewer.** The scores reflect one two-hour recording and one person's reading of samples (the opening and closing three minutes, passages near 00:06, 00:10, 00:23, 00:30, 00:40, 00:49, 00:52, 01:16, 01:20, 01:32, 01:38 and 01:43, and an automated word alignment of the full texts), not a complete read of all four transcripts.
+- **gpt-transcribe has no timestamps.** Its passages could only be located by matching text, so its timing cannot be judged at all.
+- **Speaker letters from the diarize model restart every ten minutes**, because the audio was sent in 12 parts of about ten minutes each. Some of its poor speaker score comes from that setup rather than the model alone.
+- **Deepgram had an advantage.** It accepted the whole two-hour file in one request, so its timing and speaker numbers run without seams. The other three had to be sent in parts, which creates joins (for example a sentence split across two parts at 00:30:24). This is a real practical advantage, but it is not a like-for-like comparison of the models.
+- **Key terms were not sent equally.** A list of seven terms (such as "OPERF") was sent to whisper-1, gpt-transcribe and Deepgram but not to the diarize model, which does not take one in the request format used.
+- **The name counts show presence only.** The spot-check table counts whether a name appears with the expected spelling, not whether it was used in the right place. Differences of one or two terms are noise.
+- **Costs are estimated**, not reported by the vendors.
+
+### Checks a person must still do before publishing any transcript as WCAG 2.1 AA
+
+1. **Listen to the full recording against the draft** and correct dropped, invented or repeated text. This is the only way to catch errors like the whisper-1 loop.
+2. **Identify every speaker** by name or role (for example "Chair Akintore", "Tim Kane, Senior Investment Officer", "Public comment: Mike Powers, SEIU Local 503"), including short replies such as "Second" and "Aye".
+3. **Add sound cues** that matter for understanding, as WCAG technique G158 describes for audio-only content: for example [gavel], [laughter], [inaudible], [recess], [crosstalk]. None of the services did this.
+4. **Check names, organisations and figures** against the minutes and agenda: people's names, Albourne, Aon, SAIF (not "SAFE"; take care not to change the ordinary word "safe"), fund names, and dollar amounts and percentages.
+5. **Tidy the text** without changing meaning: remove false starts if the house style allows, write numbers consistently, and fix punctuation.
+6. **Check the reading order and structure**: headings that match the agenda, one speaker per paragraph, no paragraph so long it is hard to follow, and timestamps that match the audio.
+7. **Check the page by hand** for what automated tools cannot judge: that it reads correctly with a screen reader, that it can be used with a keyboard alone, that it still reads well at 400 percent zoom and with increased text spacing, that heading text describes the content, and that the transcript is linked from wherever the audio is published.
+8. **Remove or reword the "draft" notice** only after the review above is complete.
+
+### Caveat
+
+None of these transcripts can be certified as WCAG 2.1 AA compliant. Success criterion 1.2.1 asks for a text alternative that presents equivalent information to the audio, and that cannot be shown without a human-verified reference. The automated page checks passing (Lighthouse 100, no axe violations) shows that the page is built accessibly, not that the words are correct. The ranking says which draft is the best place for a human reviewer to start, not that any of them is ready to publish.

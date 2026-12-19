@@ -1,0 +1,206 @@
+# Task 10 scoring evidence (2026-12-19)
+
+Evidence behind the reviewer scores in `REPORT.md` (interim, four of six contenders). Quotes are short and
+copied from each `results/full/<id>/normalized.json`. Times are hours:minutes:seconds from the start of the
+recording; for gpt-transcribe, which has no timestamps, the time given is where the same words occur in
+the other three transcripts. Nothing here was checked against the audio, and there is no reference
+transcript. "Right" and "wrong" for names means against `scoring/spot_terms.txt` (taken from the published
+minutes and agenda) and `config/keyterms.txt`.
+
+## Method
+
+- Read aligned windows across the three timed contenders and located the same words in the gpt-transcribe
+  blocks: opening (0 to 180 s), 00:06:20 to 00:06:40, 00:09:49 to 00:10:10 (part boundary), 00:19:58,
+  00:23:20 to 00:23:35, 00:29:56 to 00:31:10 (part boundary), 00:40:00 to 00:42:00, 00:48:55 to 00:49:20,
+  00:51:57 to 00:52:30, 01:16:00 to 01:16:30, 01:20:20 to 01:21:40 (part boundary), 01:32:10 to 01:34:00
+  (start of the SAIF review), 01:37:54 to 01:38:30, 01:43:40 to 01:44:00, and the close (01:57:20 to end).
+- Whole-text checks, by script over `normalized.json` (the scripts were throwaway and are not committed):
+  repeated sentences of seven or more words; the longest gaps between timed segments; phrases typical of
+  invented text over silence ("thank you for watching", "subscribe", "subtitles"); brackets or sound words
+  (laughter, applause, gavel, inaudible, crosstalk, music); runs of 30 or more words with no punctuation;
+  counts of name spellings; and a word-level alignment (Python `difflib`) of each transcript against
+  Deepgram, and of Deepgram against gpt-4o-transcribe-diarize, listing stretches of 10 or more words (8 for
+  the Deepgram check) present in one and absent from the other.
+- Per-part word counts are within a few percent across all four for every one of the 12 parts, so no
+  contender lost a whole part.
+
+## Findings common to all four
+
+- Sound cues: none. No brackets, no "[inaudible]", and no words such as laughter, applause or gavel in any
+  transcript. Whether such sounds occur cannot be told from the text.
+- SAIF (State Accident Insurance Fund) is mostly written "SAFE": whisper-1 "safe" 12 and "SAFE" 12;
+  gpt-transcribe "SAFE" 11 and "SAIF" 8; diarize "SAFE" 11, "safe" 9, "SAF" 1; Deepgram "SAFE" 20. These
+  counts include the ordinary word "safe" ("promoting safe workplaces"), so a blind find-and-replace is unsafe.
+- Olineck was not recognised by any contender; the minutes' spelling of Deierling ("Deerling" everywhere)
+  and Wickizer (right only in diarize) were also mostly missed.
+- No invented closing lines: all four end with the chair's "that concludes our October 21st meeting" at
+  about 02:00:14, and the last timed segment ends within about one second of the end of the audio (7,224 s).
+- The longest gaps between timed segments are 8 s or less in all three timed transcripts and fall at
+  natural pauses (for example 01:38:06, before Louise Howard begins), with no text over them.
+
+## OpenAI whisper-1 (Completeness 3, Speakers 1, Names 2, Sound cues 1, Readability 3)
+
+Completeness
+
+- Loop: "The fund was formed under 656. It's operationally controlled by the safe corporation with
+  additional oversight..." at 01:33:22, 01:33:38 and 01:33:48. The other three have it once, followed by
+  "Additional governance and objectives... the Oregon Investment Council formulates policy... INB 1001...
+  1002, the investment guidelines". whisper-1 has no "1001" anywhere: that passage (about 20 s) was dropped
+  and the earlier sentence repeated in its place.
+- Invented phrase at 00:48:58: "to make sure that we're not, you know, we're not, you know," absent from
+  the other three, which go straight from "So it's our job to" to "kind of figure out what the
+  inefficiencies are".
+- Dropped microphone check at 00:01:20: the others have "is mic on? Can you hear me okay?"; whisper-1 goes
+  from "Good morning, Chair Akinfore and council members." to "For the record, Tim Cain".
+- Dropped words at 00:40:55: "for instance, a lot of time right now" where the others have "for instance,
+  that take up a lot of time right now".
+
+Speakers
+
+- No labels at all. Example: 00:41:05 "Thank you for the questions." (Tim Kane) then 00:41:10 "Tim, Scott,
+  Ryan, thank you for the presentation" (a council member), with nothing to mark the change.
+
+Names and jargon
+
+- Wrong: "Team Cain" (00:01:05) and "Tim Cain" (00:01:20) for Kane; "Chair Akinfore" (00:01:14) and
+  "Chair Aikentor" (01:57:49) for Akintore; "Allborn" (4) and "Al Born" (1) for Albourne; "Wickiser"
+  (00:01:46); "Deerling" (2); "Raneen Jalajul" (00:52:14); "Diverse Bank Strategies" (00:06:32);
+  "OPRF" 4 times beside "OPERF" 19.
+- Ordinary words that change meaning: "capital marketing efficiencies" (00:02:39; others "capital market
+  inefficiencies"); "CPI plus agreement" (01:20:26; others "CPI plus a premium"); "So safe is organs not
+  for profit" (01:33:07; others "Oregon's"); "SCIU Local 503" (01:57:49; others "SEIU"); "back at 1040"
+  (01:32:13).
+- Right: Lobdell, Kennedy, Steiner, McCreary (01:32:35, the only contender with this spelling), Patterson,
+  Howard.
+
+Readability
+
+- Punctuated and smoothed (false starts removed), but segments break mid-sentence: 00:00:00 "did you all
+  review" / 00:00:10 "the minutes from the last meeting?". 1,171 lines, median 16 words, no turn grouping.
+  Six runs of 30 or more words without punctuation (for example 00:36:39).
+
+## OpenAI gpt-transcribe (Completeness 5, Speakers 1, Names 4, Sound cues 1, Readability 2)
+
+Completeness
+
+- Word alignment against Deepgram: no stretch of 10 or more words missing or added. Keeps the microphone
+  check ("is Mike on? Can you hear me?") and the SAIF governance passage ("INB 1001, the IPS, and 1002").
+- Marks cut-off speech with a long dash, 28 times, for example "we are going to take a-- Five minute
+  break" (about 01:32:13) and "can we go back to--" (about 01:20:20). (The dash is written "--" here.)
+- Part joins split sentences: "And this helps to show that." / "The differentiated returns..." (00:30:24
+  join); "You know, we talk a lot about how." / "How we deal with OPERF..." (01:40:28 join). Cosmetic.
+
+Speakers
+
+- None. Turns run on in one paragraph: about 00:41:05 "Thank you for the questions. Tim, Scott, Ryan,
+  thank you for the presentation"; about 00:01:05 "Thanks, Rex. Okay. I'd like to invite Tim Kane".
+
+Names and jargon
+
+- Right: "Tim Kane" (both), "Ryan Lobdell, Investment Officer with Diversifying Strategies" (00:06:32; the
+  other three wrote "Diverse Bank Strategies"), "Rini Jalajel, partner at Aon" (about 00:52:14), "Chair
+  Akintore" (about 01:57:49), "Albourne consulting team" (about 00:02:02), "SAIF" 8 times, "ORS 656",
+  "SEIU", "capital market inefficiencies", "OPERF" 32 times with no variants.
+- Wrong or inconsistent: "Chair Akimpari" (about 00:01:17); "Allborn Partners" (about 00:23:29, 3 times);
+  "SAFE" 11 times beside "SAIF" 8; "Scott Wickeiser"; "Justin Deerling"; "Jamie McCrary"; "Renine" (twice, in
+  the part starting at 01:00:18) for the Aon partner's first name.
+
+Readability
+
+- 12 paragraphs, one per 10-minute part, of 1,294 to 1,619 words (median about 1,450), each under a plain
+  heading such as "Part starting at 01:30:28" and a single timestamp. Well punctuated and capitalised.
+  The audit passes this page with Lighthouse 100 and no axe violations; it cannot judge paragraph length.
+
+## OpenAI gpt-4o-transcribe-diarize (Completeness 4, Speakers 2, Names 2, Sound cues 1, Readability 3)
+
+Completeness
+
+- No missing or added stretch of 10 or more words against Deepgram. The repeated sentence "Hence that
+  liquidity premium of 50 basis points" (01:16:05) is also repeated in Deepgram, so it is genuine.
+- Garbled phrases: "September 2nd. of being approved" (00:00:23; others "have been approved"); "is my
+  account?" (00:01:17; others "is mic on?"); "The next topic for discussion is the OPRF. ESP annual review"
+  (00:01:36); stray one-word turn "Speaker A: corporate" (01:43:44); "five-member board. Board of
+  Directors." (01:33:07).
+
+Speakers
+
+- Labels restart in each of the 12 parts (6 letters, A to F, reused). The chair is Speaker A (00:00:00),
+  Speaker E (00:51:57), Speaker C (01:32:13 and 02:00:14).
+- Mid-sentence change at part joins: Ryan Lobdell D to A at 00:09:59 ("...for the portfolio to match." /
+  "New allocations were then made..."); Justin Deierling C to A at 00:30:24 ("this helps to show that" /
+  "the differentiated returns").
+- Swaps inside a part: Speaker D is Tim Kane (00:01:17) and Ryan Lobdell (00:06:30, "Ryan. Thanks, Tim.
+  For the record, Brian Lobdell"); Speaker B is Tim Kane (00:40:05) and the council member who asks a
+  question (00:41:10); Speaker B is the chair ("That's going to be a good one", 01:32:11) and Jamie McCreary
+  ("good morning, council members", 01:32:33); Jamie is then Speaker D from 01:33:07.
+- Does split short replies correctly at the start: "Speaker B: Yes." / "Second." / "Aye." (00:00:12 to
+  00:00:23).
+
+Names and jargon
+
+- Wrong: "Chair Acklin-Ferry" (00:01:17); "Tim King" (00:01:27); "Brian Lobdell" (00:06:30); "Renee
+  Gelagio, partner at Aon" (00:52:14) and "Renina" (00:52:05); "Thanks, Justin. Thanks, Sue." (00:30:38;
+  others "Steve"); "OIT to reserve benchmarks" (01:57:23; others "OIC to preserve"); "OPRF" 18, "OPERS" 2,
+  "OPEF" 2, "Operf" 1, against "OPERF" 2; Albourne as "Allborn", "all-born", "Alborn", "all born".
+- Right: "Scott Wickizer" (00:01:48, the only contender with this spelling), "Chair Akintor" (01:57:49,
+  close), Steiner, Patterson, Kennedy, Howard.
+- This contender was sent no key terms (`openai_form` in `src/asr_pilot/vendors.py` adds a prompt for
+  whisper-1 and `keywords[]` for gpt-transcribe, nothing for the diarize model), which probably explains
+  the OPERF variants.
+
+Readability
+
+- Turns with letters and timestamps (235 paragraphs, median 26 words). 61 runs of 30 or more words with no
+  punctuation, about 2,840 words in all, for example "best for example cta in in 2024 and 2025 were
+  towards" (00:29:56), "all right moving on to the next agenda item" (00:51:57), "real assets um it seems
+  like i guess i'd like" (01:20:27). Sentence breaks in wrong places: "So it's our job to kind of. figure
+  out" (00:49:00).
+
+## Deepgram Nova-3 (Completeness 5, Speakers 4, Names 3, Sound cues 1, Readability 4)
+
+Completeness
+
+- Most words (17,860), keeping false starts: "For the rec is mic on? Can you hear me okay? Okay. Great.
+  Alright. For for the record" (00:01:17).
+- Alignment against diarize: no stretch of 8 or more words that diarize has and Deepgram lacks.
+  Alignment of the other three against Deepgram: the only stretches they have and Deepgram lacks are
+  whisper-1's loop and invented phrase.
+- One slip: "Rex?" at the end of Rex's turn (00:01:05), where the others have the chair's "Thank you, Rex"
+  or "Thanks, Rex".
+
+Speakers
+
+- 17 numbered speakers, stable over the whole file. Speaker 1 is the chair from 00:00:00 to 02:00:14
+  ("Let's get to the last agenda item", 01:32:11; "that concludes our October 21 meeting", 02:00:14).
+  Speaker 3 is Tim Kane, 00:01:17 to 00:50:47. Speaker 5 is Ryan Lobdell (00:06:31). Speaker 8 is Steve
+  Kennedy (00:23:27). Speaker 14 is Jamie McCreary (01:32:36 to 01:43:52) and Speaker 15 is Louise Howard
+  (01:38:21, "for the record, Louise Howard"). Council members keep their numbers across the meeting:
+  Speaker 6 at 00:14:49, 01:20:20 and 01:53:16; Speaker 4 from 00:11:39 to 01:50:23.
+- Faults: the members' "Yes", "Second" and "Aye" (00:00:12 to 00:00:23) are inside the chair's Speaker 1
+  turn; the chair's "Alright. Good morning," just before 01:32:36 actually begins Jamie McCreary's turn;
+  "Thank you. Yeah. Yeah." at 01:43:41 merges the chair's thanks into Speaker 14.
+
+Names and jargon
+
+- Right: "OPERF" 32 times with no variants, "ORS", "SEIU", "capital market inefficiencies", Lobdell,
+  Kennedy, Steiner, Patterson, Howard, "Chair Akintor" (01:57:49, close), "Kane" once (00:01:08, "team
+  Kane").
+- Wrong: "chair Akankari" (00:01:17); "Tim Kain" (near 00:01:27); "Scott Wickeiser" and "Wickeser";
+  "Jamie McCreery" (01:32:36); "Deerling", "Dearling"; "Alborn", "Allborn", "Alborne"; "Ronen" (00:51:57),
+  "Renee Jalejel" (00:52:19), "Raneen" (01:08:17); "SAFE" 20 times; "Diverse Bank Strategies" (00:06:32);
+  "OAC" once (01:57:49).
+- Numbers written as words or in full: "ORS six fifty six" and "INB one zero zero one" (01:33);
+  "SEIU Local five zero three" and "$7,300,000,000,000" (01:57:49); "$50,000,000 ... 200,000,000 ...
+  Notable Capital Ten ... Fund six" (00:00:34).
+
+Readability
+
+- 136 paragraphs, median 110 words, each with a speaker number and timestamp. Four runs of 30 or more
+  words without punctuation. Kept disfluencies need a tidy-up: "I I think", "that that", "to to where the
+  the greatest inefficiencies are" (00:48:56).
+
+## Not scored here
+
+- Delivery (page structure, contrast, reflow and so on) comes from the automated audit
+  (`audit-findings.md`): all four pages Lighthouse 100, 0 axe violations. Not re-scored.
+- gemini-3-5-flash and elevenlabs-scribe-v2: not run (OpenRouter HTTP 402, negative balance).
