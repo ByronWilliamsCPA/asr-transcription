@@ -58,6 +58,12 @@ def _load(run_dir: Path, cid: str):
     )
 
 
+def _attempt_state(run_dir: Path, cid: str) -> str:
+    # The runner creates <contender>/raw before its first API call, so that directory means a run was
+    # started and produced nothing usable (for example the vendor refused it). No directory: never started.
+    return "attempted" if (run_dir / cid / "raw").is_dir() else "not attempted"
+
+
 def build_report(run_dir: Path, spot_terms: list[str]) -> str:
     loaded = {cid: _load(run_dir, cid) for cid in CONTENDERS}
     loaded = {cid: v for cid, v in loaded.items() if v}
@@ -73,8 +79,9 @@ def build_report(run_dir: Path, spot_terms: list[str]) -> str:
                    f"{field('reported_cost_usd')} | {field('fallback')} |")
     missing = [cid for cid in CONTENDERS if cid not in loaded]
     if missing:
-        out += ["", "## Contenders not run", ""]
-        out += [f"- {CONTENDERS[cid].label} ({cid}): not run, no results" for cid in missing]
+        out += ["", "## Contenders without results", ""]
+        out += [f"- {CONTENDERS[cid].label} ({cid}): {_attempt_state(run_dir, cid)}, no results in this run; "
+                "the reason, if known, is in the Recommendation" for cid in missing]
     out += ["", "## Transcript statistics", "",
             "| Contender | Words | Speakers | Cues | Segments | Notes |", "|---|---|---|---|---|---|"]
     stats = {cid: transcript_stats(t, spot_terms) for cid, (_, t, _) in loaded.items()}

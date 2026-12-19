@@ -198,8 +198,13 @@ def test_build_report_has_caveat_tables_and_excerpts(tmp_path):
     assert "[00:00:00] Speaker 1: Welcome to the Oregon Investment Council." in text
     assert "[00:00:05] [applause]" in text
     assert text.count("(no text in this window)") == 2  # the 1 h and 1 h 50 min windows
-    assert "| Deepgram" not in text  # no table row for a contender without results
-    assert "deepgram-nova-3): not run, no results" in text
+    # Deepgram has no results here, so its name may appear only in the "no results" section: no table
+    # column or row, no excerpt heading, no spot-term column. Removing that section must leave no trace.
+    head, section = text.split("## Contenders without results", 1)
+    section, rest = section.split("\n## ", 1)
+    assert "- Deepgram Nova-3 (deepgram-nova-3): not attempted" in section
+    assert "deepgram" not in (head + rest).lower()
+    assert text.lower().count("deepgram") == 2  # the label and the id on its one line in that section
     assert "\u2014" not in text
 
 
@@ -280,19 +285,26 @@ def test_report_notes_cell_shows_the_no_timestamps_note(tmp_path):
     assert row.endswith(f"| {NO_TIMESTAMPS_NOTE} |")
 
 
-def test_report_lists_contenders_without_results_as_not_run(tmp_path):
+def test_report_distinguishes_attempted_from_never_attempted_contenders(tmp_path):
     from asr_pilot.contenders import CONTENDERS
 
     base = tmp_path / "whisper-1"
     base.mkdir()
     (base / "normalized.json").write_text(json.dumps(sample().to_dict()))
+    (tmp_path / "gemini-3-5-flash" / "raw").mkdir(parents=True)  # a run started, produced nothing
 
     text = build_report(tmp_path, [])
 
-    section = text.split("## Contenders not run", 1)[1].split("\n## ", 1)[0]
+    section = text.split("## Contenders without results", 1)[1].split("\n## ", 1)[0]
     for cid, contender in CONTENDERS.items():
-        line = f"- {contender.label} ({cid}): not run, no results"
-        assert (line in section) == (cid != "whisper-1")
+        if cid == "whisper-1":
+            assert f"({cid})" not in section
+            continue
+        state = "attempted" if cid == "gemini-3-5-flash" else "not attempted"
+        line = (f"- {contender.label} ({cid}): {state}, no results in this run; "
+                "the reason, if known, is in the Recommendation")
+        assert line in section
+    assert "not run, no results" not in text
 
 
 def test_report_has_no_not_run_section_when_every_contender_ran(tmp_path):
@@ -303,4 +315,4 @@ def test_report_has_no_not_run_section_when_every_contender_ran(tmp_path):
         base.mkdir()
         (base / "normalized.json").write_text(json.dumps(sample().to_dict()))
 
-    assert "Contenders not run" not in build_report(tmp_path, [])
+    assert "Contenders without results" not in build_report(tmp_path, [])
