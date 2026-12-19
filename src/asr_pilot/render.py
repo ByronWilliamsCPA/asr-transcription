@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from jinja2 import Environment
 
 from .config import MEETING_TITLE
-from .schema import Segment, Transcript
+from .schema import JSON, Segment, Transcript
 
 
 MAX_TURN_SECONDS = 120.0
@@ -47,7 +47,7 @@ class Section:
 
 
 def section_starts(
-    last_start: float, agenda: list[dict], block_seconds: float = 600.0
+    last_start: float, agenda: list[JSON], block_seconds: float = 600.0
 ) -> tuple[list[float], list[str]]:
     """Section start times and titles, sorted by start; shared by merging and bucketing."""
     if agenda:
@@ -92,7 +92,7 @@ def timed_last_start(turns_or_segments: Sequence[Turn] | Sequence[Segment]) -> f
     return max((item.start for item in turns_or_segments if item.timed), default=0.0)
 
 
-def build_sections(turns: list[Turn], agenda: list[dict], block_seconds: float = 600.0) -> list[Section]:
+def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float = 600.0) -> list[Section]:
     """Sections in chronological order of content start.
 
     Timed turns get agenda (or time-block) headings. An untimed turn carries only its part start, so
@@ -190,7 +190,7 @@ _ENV = Environment(autoescape=True)
 _TEMPLATE = _ENV.from_string(TEMPLATE)
 
 
-def render_page(transcript: Transcript, label: str, agenda: list[dict], generated_on: str) -> str:
+def render_page(transcript: Transcript, label: str, agenda: list[JSON], generated_on: str) -> str:
     starts, _ = section_starts(timed_last_start(transcript.segments), agenda)
     turns = merge_turns(transcript.segments, boundaries=starts)
     sections = build_sections(turns, agenda)

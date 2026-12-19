@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .contenders import CONTENDERS
 from .render import fmt_clock
-from .schema import Transcript
+from .schema import JSON, Transcript
 
 # The recording is 7224 s (prep.json), so all three windows end inside it (the last at 6720 s). A
 # shorter recording would just show "(no text in this window)".
@@ -22,7 +22,7 @@ CAVEAT = (
 )
 
 
-def transcript_stats(t: Transcript, spot_terms: list[str]) -> dict:
+def transcript_stats(t: Transcript, spot_terms: list[str]) -> JSON:
     speech = [s for s in t.segments if s.kind == "speech"]
     text = " ".join(s.text for s in speech).lower()
     return {

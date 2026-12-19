@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .schema import JSON
+
+
 MEETING_TITLE = "Oregon Investment Council meeting, October 21, 2026"
 MAX_HINTS = 50
 _UNSAFE = set("<>\r\n")
@@ -32,7 +35,7 @@ def load_terms(path: Path) -> list[str]:
     return _lines(path)
 
 
-def load_agenda(path: Path) -> list[dict]:
+def load_agenda(path: Path) -> list[JSON]:
     """Optional agenda: [{"start": seconds, "title": "..."}], sorted by start."""
     if not path.is_file():
         return []

@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .env import KEY_NAMES
+from .schema import JSON
 
 # Verified in the Task 8 smoke run: Lighthouse plus axe takes about 6 s per page, far inside five minutes.
 AUDIT_TIMEOUT_SECONDS = 300
@@ -46,7 +47,7 @@ def serve_page(html_path: Path) -> Iterator[str]:
             server.server_close()
 
 
-def summarize_lighthouse(lh: dict) -> dict:
+def summarize_lighthouse(lh: JSON) -> JSON:
     # Verified in the Task 8 smoke run: Lighthouse JSON has categories.accessibility.score (0 to 1) and
     # audits.<id>.score, where 0 means failed and None means not applicable or informative.
     score = lh["categories"]["accessibility"]["score"]
@@ -54,7 +55,7 @@ def summarize_lighthouse(lh: dict) -> dict:
     return {"score": round((score or 0) * 100), "failed": failed}
 
 
-def summarize_axe(axe: dict) -> dict:
+def summarize_axe(axe: JSON) -> JSON:
     return {
         "violations": len(axe.get("violations", [])),
         "rules": sorted(v["id"] for v in axe.get("violations", [])),

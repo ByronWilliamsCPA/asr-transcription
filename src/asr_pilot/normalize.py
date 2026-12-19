@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from .audio import Part
 from .contenders import Contender
-from .schema import Segment, Transcript
+from .schema import JSON, Segment, Transcript
 
 UNSTABLE_NOTE = (
     "Speaker labels restart in each audio chunk, so a label is not consistent "
@@ -46,7 +47,7 @@ def _untimed(text: str, part: Part, notes: list[str] | None) -> list[Segment]:
     return segs
 
 
-def from_openai_verbose(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_openai_verbose(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: whisper-1 segment times start near 0 within the clip, so they are
     # chunk-relative and part.start is added.
     segs = [
@@ -57,12 +58,12 @@ def from_openai_verbose(raw: dict, part: Part, notes: list[str] | None = None) -
     return segs or _untimed(raw.get("text", ""), part, notes)
 
 
-def from_openai_json(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_openai_json(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: gpt-transcribe returns text, languages and usage only, no timing.
     return _untimed(raw.get("text", ""), part, notes)
 
 
-def from_openai_diarized(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_openai_diarized(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: times are chunk-relative and speakers are letters.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker")), s["text"].strip())
@@ -72,7 +73,7 @@ def from_openai_diarized(raw: dict, part: Part, notes: list[str] | None = None) 
     return segs or _untimed(raw.get("text", ""), part, notes)
 
 
-def from_deepgram(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_deepgram(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the Task 8 smoke run: utterance times are chunk-relative and speaker ids zero-based.
     # The last utterance end can overshoot the audio by about 2 s (301.99 against 300.06 in the smoke clip).
     results = raw.get("results", {})
@@ -92,7 +93,7 @@ def _cue_text(word: str) -> str:
     return word.strip().strip("()[]").strip()
 
 
-def from_openrouter_stt(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # The OpenRouter STT reference (checked 2026-12-17) documents segments[] with speaker (int) and
     # speaker_label (str), and words[] with type word|audio_event. #ASSUME: ElevenLabs fills them like that
     # and does not repeat audio_event text inside segment text. #ASSUME: ElevenLabs speaker ids are
@@ -124,7 +125,7 @@ class VendorResponseError(ValueError):
         self.detail = detail
 
 
-def extract_response_text(raw: dict) -> str:
+def extract_response_text(raw: JSON) -> str:
     """Join output_text items from an OpenRouter Responses API reply.
 
     Raises ValueError (naming the status or error message, never a key or header)
@@ -194,7 +195,7 @@ def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> l
     # HTTP 402 (account balance); spot-check the first minute against the clip when Gemini can run.
     lines = [ln for ln in text.splitlines() if not _FENCE.match(ln)]
     preamble: list[str] = []
-    entries: list[list] = []  # [start_seconds, speaker, text, kind, line_number]
+    entries: list[list[Any]] = []  # [start_seconds, speaker, text, kind, line_number]
     for number, line in enumerate(lines):
         m = _STAMP.match(line)
         if not m:
@@ -246,7 +247,7 @@ def from_gemini_text(text: str, part: Part, notes: list[str] | None = None) -> l
     return segs
 
 
-def from_gemini_raw(raw: dict, part: Part, notes: list[str] | None = None) -> list[Segment]:
+def from_gemini_raw(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     return from_gemini_text(extract_response_text(raw), part, notes)
 
 
@@ -261,7 +262,7 @@ PARSERS = {
 
 
 
-def normalize(contender: Contender, parts_raws: list[tuple[Part, dict]]) -> Transcript:
+def normalize(contender: Contender, parts_raws: list[tuple[Part, JSON]]) -> Transcript:
     parser = PARSERS[contender.id]
     segments: list[Segment] = []
     notes: list[str] = []

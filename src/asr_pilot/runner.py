@@ -13,10 +13,11 @@ import httpx
 from .audio import Part
 from .audit import RESULT_FILES
 from .contenders import Contender
+from .schema import JSON
 from .vendors import CALLERS, ApiError, with_retries
 
 
-def _log(path: Path, record: dict) -> None:
+def _log(path: Path, record: JSON) -> None:
     with path.open("a") as fh:
         fh.write(json.dumps(record) + "\n")
 
@@ -27,7 +28,7 @@ def _write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _meta_for(c: Contender, part: Part, parts_mode: str) -> dict:
+def _meta_for(c: Contender, part: Part, parts_mode: str) -> JSON:
     return {"parts_mode": parts_mode, "start": part.start, "end": part.end,
             "name": part.path.name, "contender": c.id}
 
@@ -53,14 +54,14 @@ def _clear_derived(out_dir: Path) -> None:
         (out_dir / "audit" / name).unlink(missing_ok=True)
 
 
-def load_verified_raws(c: Contender, parts: list[Part], parts_mode: str, raw_dir: Path) -> list[dict]:
+def load_verified_raws(c: Contender, parts: list[Part], parts_mode: str, raw_dir: Path) -> list[JSON]:
     """The raw response of every part, each checked against its sidecar.
 
     A sidecar is the record of which part (mode, time range, file, contender) wrote the raw file next
     to it. Raises StaleRawError when one is missing, unreadable or differs from what the current prep
     and the summary's mode would produce, so a mix of two runs is refused instead of rendered.
     """
-    raws: list[dict] = []
+    raws: list[JSON] = []
     for part in parts:
         stem = f"part-{part.index:03d}"
         expected = _meta_for(c, part, parts_mode)
@@ -81,7 +82,7 @@ def load_verified_raws(c: Contender, parts: list[Part], parts_mode: str, raw_dir
     return raws
 
 
-def _load_cached(raw_path: Path, meta_path: Path, expected: dict) -> dict | None:
+def _load_cached(raw_path: Path, meta_path: Path, expected: JSON) -> JSON | None:
     """The cached raw response, only if its sidecar matches this part; any problem is a miss."""
     try:
         if json.loads(meta_path.read_text()) != expected:
@@ -100,7 +101,7 @@ def _previous_run_fell_back(out_dir: Path) -> bool:
     return isinstance(summary, dict) and summary.get("fallback") is True and summary.get("parts_mode") == "chunks"
 
 
-def _reported_cost(raws: list[dict]) -> float | None:
+def _reported_cost(raws: list[JSON]) -> float | None:
     costs = [r["usage"]["cost"] for r in raws if isinstance(r.get("usage"), dict) and "cost" in r["usage"]]
     return round(sum(costs), 4) if costs else None
 
@@ -117,7 +118,7 @@ def run_contender(
     fallback: bool = False,
     force: bool = False,
     sleep: Callable[[float], None] = time.sleep,
-) -> list[dict]:
+) -> list[JSON]:
     out_dir.mkdir(parents=True, exist_ok=True)
     _clear_derived(out_dir)
     raw_dir = out_dir / "raw"
@@ -125,7 +126,7 @@ def run_contender(
     log_path = out_dir / "run.log"
     caller = CALLERS[c.api]
     wall0 = time.monotonic()
-    raws: list[dict] = []
+    raws: list[JSON] = []
     for part in parts:
         raw_path = raw_dir / f"part-{part.index:03d}.json"
         meta_path = raw_dir / f"part-{part.index:03d}.meta.json"
@@ -172,7 +173,7 @@ def run_with_fallback(
     *,
     force: bool = False,
     sleep: Callable[[float], None] = time.sleep,
-) -> list[dict]:
+) -> list[JSON]:
     """Whole-file contenders retry as chunks when the vendor times out (HTTP 504 or read timeout)."""
     if c.mode == "whole" and chunk_parts is not None:
         # A previous run already fell back: do not repeat the failed whole-file call (force opts back in).
