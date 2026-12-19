@@ -91,7 +91,7 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | Directional | 20 | 15 | no | Ordinary English word. |
 | OIC | 17 | 2 | no | Spoken as letters; not hard to transcribe; the full name is already in keyterms.txt. |
 | Fixed Income | 15 | 21 | no | Common finance phrase that every vendor transcribes correctly. |
-| Investment Policy Statements | 14 | 41 | no |  |
+| Investment Policy Statements | 14 | 41 | no | Ordinary words that Aon says; judged not worth a slot. The list is under budget, so this is a ranking choice, not a limit. |
 | Aon Investments USA Inc | 12 | 32 | no | Disclaimer boilerplate on every Aon slide; not spoken. |
 | Managing Principal | 12 | 7 | no | Job title, from the September minutes; generic. |
 | Meketa | 12 | 7 | no | Appears only in the September 2 minutes (pp7-8); Meketa is not on the October 21 agenda. |
@@ -113,8 +113,8 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | AUM | 3 | 28 | no | Spoken as letters. |
 | CAIA | 3 | 11 | no | Spoken as letters; appears as a credential after names. |
 | Milliman | 3 | 7 | no | September 2 joint session only; not on the October 21 agenda. |
-| Private Credit | 3 | 47 | no |  |
-| Strategic Asset Allocation | 3 | 7 | no |  |
+| Private Credit | 3 | 47 | no | Ordinary words; not worth a slot. |
+| Strategic Asset Allocation | 3 | 7 | no | Ordinary words, mostly from the September minutes; not worth a slot. |
 | GTCR | 2 | 6 | no | September committee report fund; not on the October 21 agenda. |
 | Kirkoswald | 2 | 6 | no | September committee report fund; October's report is not in the book. |
 | Alpine Investors | 1 | 6 | no | September committee report fund; not on the October 21 agenda. |
