@@ -1,7 +1,9 @@
 # One term per line. Lines starting with # are ignored.
-# Key terms for the Deepgram nova-3-book variant, from the 2026-10-21 OIC public board book.
-# Ranked by likely-spoken frequency times difficulty. Superset of keyterms.txt.
-# Trimmed on 2026-12-19 from 57 to 51 terms (240 estimated tokens): six generic or footnote-level terms were removed by the owner's decision.
+# Key terms for the Deepgram nova-3-book variant: the trimmed 2026-10-21 OIC public board book list (51 terms,
+# 240 estimated tokens) plus 18 standing terms mined from the prior 12 months of OIC board books (8 meetings,
+# 2025-10-22 to 2026-09-02). Total: 69 terms, 291 estimated tokens.
+# The first 51 are ranked by likely-spoken frequency times difficulty; the 18 standing terms follow, highest priority first.
+# Standing-term evidence and rationale: docs/superpowers/notes/standing-terms.md
 # Limits: at most 100 terms, at most 500 tokens in total (see docs/superpowers/notes/bookterms-inventory.md).
 HFRI
 Alline Akintore
@@ -54,3 +56,21 @@ Oregon State Treasury
 State Accident Insurance Fund
 Systematic Macro
 Oregon Public Employees Retirement Fund
+Meketa
+Mika Malone
+Aksia
+ACWI IMI
+NFI-ODCE
+Ashley Woeste
+Colin Bebee
+Paola Nealon
+Tad Fergusson
+Philip Larrieu
+EAFE
+CSF
+INV
+Bebee
+Nealon
+Woeste
+Fergusson
+Larrieu
