@@ -256,6 +256,7 @@ PARSERS = {
     "gpt-transcribe": from_openai_json,
     "gpt-4o-transcribe-diarize": from_openai_diarized,
     "deepgram-nova-3": from_deepgram,
+    "deepgram-nova-3-book": from_deepgram,  # same call and response shape; only the key terms differ
     "elevenlabs-scribe-v2": from_openrouter_stt,
     "gemini-3-5-flash": from_gemini_raw,
 }

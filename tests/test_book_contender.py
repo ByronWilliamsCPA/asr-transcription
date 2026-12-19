@@ -235,3 +235,10 @@ def test_build_refuses_a_book_run_after_the_shipped_list_is_edited(tmp_path, mon
     assert main(["--root", str(tmp_path), "build", BOOK.id, "--smoke"]) == 1
     err = capsys.readouterr().err
     assert BOOK.id in err and "hints_sha256" in err
+
+
+def test_every_contender_has_a_normalize_parser():
+    """build must be able to normalize a result for every registered contender, the book variant included."""
+    from asr_pilot.normalize import PARSERS
+
+    assert set(PARSERS) == set(CONTENDERS)
