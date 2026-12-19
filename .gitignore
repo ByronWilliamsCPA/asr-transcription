@@ -9,3 +9,4 @@ node_modules/
 # WSL Chrome temp dirs written by Lighthouse; they can hold page text
 /lighthouse.*/
 **/lighthouse.*/
+sources/
