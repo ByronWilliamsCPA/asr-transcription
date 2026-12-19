@@ -29,8 +29,8 @@ No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a te
 
 ## Contenders without results
 
-- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): attempted, no results (see the status paragraph)
-- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): attempted, no results (see the status paragraph)
+- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): attempted, no results (see the Recommendation section)
+- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): attempted, no results (see the Recommendation section)
 
 ## Transcript statistics
 
@@ -397,11 +397,11 @@ Scores come from reading the transcripts, not from the statistics tables. Each o
 | Contender | Completeness | Speakers | Names and jargon | Sound cues | Readability | Total (of 25) | Notes |
 |---|---|---|---|---|---|---|---|
 | OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | 10 | One sentence looped three times at 01:33:22 to 01:33:48, in place of a passage the other three have; no speaker labels; many name and word differences from the minutes |
-| OpenAI gpt-transcribe | 5 | 1 | 3 | 1 | 2 | 12 | Closest to the published minutes on names in the sampled passages, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
+| OpenAI gpt-transcribe | 5 | 1 | 3 | 1 | 3 | 13 | Closest to the published minutes on names in the sampled passages, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
 | OpenAI gpt-4o-transcribe-diarize | 5 | 3 | 2 | 1 | 3 | 14 | Has turns and speaker letters, but letters restart every 10 minutes and swap within a part; most name differences from the minutes (it was sent no key terms); long unpunctuated stretches |
 | Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | 17 | Only contender with speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words |
 
-Four scores were re-read against the rubric anchors after a review, applying each anchor literally (three changed, one was kept): gpt-transcribe Names 4 to 3 (names are often wrong: Wickizer, Deierling, McCreary and Olineck are missed, "Allborn" appears three times and SAIF is written "SAFE" 11 times against 8); diarize Speakers 2 to 3 (labels exist but swap and restart, which is the 3 anchor word for word); diarize Completeness 4 to 5 (alignment found no difference from gpt-transcribe, which scores 5, so the one-point gap could not be justified; its garbled phrases are wrong words, not missing or added passages); gpt-transcribe Readability kept at 2 (see its note). The ordering of places 2 and 3 is within the margin of scorer judgment; see the Recommendation.
+Four scores were re-read against the rubric anchors after a review (all four changed). Where an anchor's wording fits, it is quoted; where none does, the reason is given: gpt-transcribe Names 4 to 3 (names are often wrong: Wickizer, Deierling, McCreary and Olineck are missed, "Allborn" appears three times and SAIF is written "SAFE" 11 times against 8); diarize Speakers 2 to 3 (labels exist but swap and restart, which is the 3 anchor word for word); diarize Completeness 4 to 5 (alignment found no difference from gpt-transcribe, which scores 5, so the one-point gap could not be justified; its garbled phrases are wrong words, not missing or added passages); gpt-transcribe Readability 2 to 3 (the 3 anchor, "punctuated but poorly broken up", describes its 1,500-word paragraphs; see its note). The ordering of places 2 and 3 is within the margin of scorer judgment; see the Recommendation.
 
 Delivery (page structure, language, contrast, skip link, reflow) was scored by the automated audit and is not re-scored here: all four pages scored 100 in Lighthouse with no axe violations. Those tools cannot judge whether the words are right, who is speaking, or whether a 1,500-word paragraph is usable, which is why the scores above differ so much while the audit results are identical.
 
@@ -421,7 +421,7 @@ Delivery (page structure, language, contrast, skip link, reflow) was scored by t
 - Speakers 1. No labels, and speaker changes run on inside one paragraph. Near 00:41:05 the presenter's "Thank you for the questions." runs straight into a council member's "Tim, Scott, Ryan, thank you for the presentation".
 - Names and jargon 3. Closest to the published minutes in the sampled passages and in the spot-check table (17 of the 21 terms appear, against 13 to 14 for the others): the only one with "Tim Kane" both times, "Diversifying Strategies" in Ryan Lobdell's introduction (the other three wrote "Diverse Bank Strategies"), "Jalajel", "Akintore" (once), "Albourne" (four times) and "SAIF" (eight times), plus "OPERF", "ORS 656", "SEIU" and "capital market inefficiencies". It is not consistent: the chair is also "Akimpari", Albourne is also "Allborn" (three times), SAIF is also "SAFE" (11 times), and Wickizer, Deierling and McCreary differ from the minutes ("Wickeiser", "Deerling", "McCrary"); Olineck appears in none of the four. Names are often wrong, which is the rubric's 3 anchor, and 4 has no anchor of its own: it would need most names right, and here about half carry an error. The scale cannot show that it is still ahead of the other three on names.
 - Sound cues 1. None.
-- Readability 2. The rubric's 3 anchor is "punctuated but poorly broken up" and the 5 anchor asks for clean turns and timestamps. This is punctuated, but it has neither turns nor timestamps within a part, and its blocks are far longer than the other three's lines or turns, so it is kept at 2 for the missing timestamps and turns. At 3 the totals would be 13 for gpt-transcribe, one point behind diarize rather than two. Sentences and capitals are clean, but the service returned no timestamps, so each of the 12 parts is a single paragraph of 1,294 to 1,619 words under a heading such as "Part starting at 01:30:28". With no turns, a reader cannot tell who is speaking or find a moment in the meeting.
+- Readability 3. The rubric's 3 anchor is "punctuated but poorly broken up", and that describes this output: sentences and capitals are clean, but the service returned no timestamps, so each of the 12 parts is a single paragraph of 1,294 to 1,619 words under a heading such as "Part starting at 01:30:28". It lacks what the 5 anchor asks for (clean turns and timestamps), which keeps it below 4, but the anchors give no reason for 2 on punctuated text, and the missing speaker turns are already scored under Speakers (1). It was first scored 2 for the missing timestamps and turns, and moved to 3 on re-reading. A reader still cannot tell who is speaking or find a moment in the meeting.
 
 **OpenAI gpt-4o-transcribe-diarize**
 
@@ -439,17 +439,17 @@ Delivery (page structure, language, contrast, skip link, reflow) was scored by t
 - Sound cues 1. None.
 - Readability 4. Clean turns with a speaker number and timestamp, good punctuation, paragraphs of about 110 words. The kept false starts ("for for the record", "to to where the the greatest") and the spelled-out numbers need a tidy-up pass before publication.
 
-**All four, sound cues.** None of the four marked any sound cue: no gavel, applause, laughter, crosstalk or "[inaudible]". The meeting does contain audible events: the chair calls a five-minute break (about 01:32:16) and a two-minute break (about 01:47:23), and tells public commenters "you'll hear the alarm" (about 01:55:14). So for this meeting all four fail the G158 "describe meaningful sounds" element equally, and none of the four can satisfy that part without manual additions.
+**All four, sound cues.** None of the four marked any sound cue: no gavel, applause, laughter, crosstalk or "[inaudible]". The chair announces a five-minute break (about 01:32:16) and a two-minute break (about 01:47:23), which are spoken and so appear in the text as words, and tells public commenters "you'll hear the alarm" (about 01:55:14). The alarm is a non-speech sound inferred from speech, not confirmed against the audio. The meeting has at least one audible non-speech event, so probably all four fall short of the G158 "describe meaningful sounds" element equally; not confirmed against the audio.
 
 ## Recommendation
 
 ### Provisional ranking (four of six contenders)
 
-Score totals out of 25: Deepgram Nova-3 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 12, whisper-1 10.
+Score totals out of 25: Deepgram Nova-3 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 13, whisper-1 10.
 
 - **First: Deepgram Nova-3**: the strongest starting draft. It leads by three points or more and is the only one with speaker numbers that hold for the whole meeting.
-- **Joint second, tied: OpenAI gpt-4o-transcribe-diarize and OpenAI gpt-transcribe.** The totals put diarize two points ahead, but that gap is within the margin of scorer judgment: it rests on one-point calls (gpt-transcribe's Readability is 2, and at 3 the gap is one point; its Names moved from 4 to 3 on re-reading the anchors), so no order is claimed. They lead on different criteria. gpt-transcribe leads on names (3 against 2, closest to the published minutes in the sampled passages); diarize leads on structure (Speakers 3 against 1, Readability 3 against 2). On Completeness and Sound cues they are level.
-- **Fourth: OpenAI whisper-1**: last on the totals (10, two points behind gpt-transcribe, a similar gap). It is placed last for a reason the total does not show: it is the only one that repeats a sentence three times in place of a passage the other three have, and it has no speakers.
+- **Joint second, tied: OpenAI gpt-4o-transcribe-diarize and OpenAI gpt-transcribe.** The totals put diarize one point ahead (14 against 13), but that gap is within the margin of scorer judgment: it rests on one-point calls (gpt-transcribe's Names moved from 4 to 3 and its Readability from 2 to 3 on re-reading the anchors, and diarize's Names may be understated because it was sent no key terms), so no order is claimed. They lead on different criteria. gpt-transcribe leads on names (3 against 2, closest to the published minutes in the sampled passages); diarize leads on speakers (3 against 1). On Completeness, Sound cues and Readability they are level.
+- **Fourth: OpenAI whisper-1**: it has the lowest total (10, three points behind gpt-transcribe and four behind diarize), but the points alone would put it close to gpt-transcribe, and a three-point gap is not far outside what the one-point calls above could move. It is placed last because of a qualitative defect the total does not show: it is the only one that repeats a sentence three times in place of a passage the other three have (about 20 seconds of speech dropped).
 
 Either way a person has to listen to the whole meeting to assign speakers. The diarize model was sent no key terms, so its Names score may be understated, which is one more reason not to put gpt-transcribe ahead of it on names.
 
