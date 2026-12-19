@@ -29,6 +29,11 @@ Rules:
 Names and terms that may appear: {HINTS}"""
 
 
+# Whole error bodies are kept (capped here) and only cut for display, after key redaction, by the
+# caller; cutting first could leave a prefix of a key that straddles the cut.
+BODY_CAP = 4096
+
+
 class ApiError(RuntimeError):
     def __init__(self, status_code: int, body: str):
         super().__init__(f"HTTP {status_code}")
@@ -39,20 +44,20 @@ class ApiError(RuntimeError):
 def _check(response: httpx.Response) -> dict:
     """Return the JSON object body, or raise ApiError for HTTP errors and error-shaped 200 bodies."""
     if response.status_code >= 400:
-        raise ApiError(response.status_code, response.text[:500])
+        raise ApiError(response.status_code, response.text[:BODY_CAP])
     try:
         body = response.json()
     except ValueError:
-        raise ApiError(response.status_code, f"non-JSON response body: {response.text[:200]}") from None
+        raise ApiError(response.status_code, f"non-JSON response body: {response.text[:BODY_CAP]}") from None
     if not isinstance(body, dict):
-        raise ApiError(response.status_code, f"response body is not a JSON object: {response.text[:200]}")
+        raise ApiError(response.status_code, f"response body is not a JSON object: {response.text[:BODY_CAP]}")
     # A failed generation can arrive as HTTP 200 with a top-level "error" object or a Responses API
     # "status" of failed/incomplete. Real OpenAI and Deepgram success bodies carry neither (Task 8
     # smoke run). #ASSUME: OpenRouter success bodies carry neither either.
     # #VERIFY: re-check once the OpenRouter contenders can run (blocked on account credit, see
     # docs/superpowers/notes/smoke-findings.md).
     if isinstance(body.get("error"), dict) or body.get("status") in {"failed", "incomplete"}:
-        raise ApiError(response.status_code, f"error-shaped response body: {response.text[:400]}")
+        raise ApiError(response.status_code, f"error-shaped response body: {response.text[:BODY_CAP]}")
     return body
 
 

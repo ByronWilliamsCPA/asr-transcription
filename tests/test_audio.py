@@ -161,3 +161,9 @@ def test_prepare_with_source_missing_and_original_but_no_recorded_hash_raises_cl
     (audio_dir / "original.mp3").write_bytes(b"orphan")
     with pytest.raises(FileNotFoundError, match="prep.json"):
         prepare(tmp_path / "gone.mp3", audio_dir, target=10.0, smoke_seconds=5.0)
+
+
+@pytest.mark.parametrize("target", [0.0, -600.0, 0])
+def test_plan_cuts_rejects_a_non_positive_target_instead_of_looping_forever(target):
+    with pytest.raises(ValueError, match="target"):
+        plan_cuts(1500.0, [], target=target)

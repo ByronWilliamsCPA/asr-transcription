@@ -1,7 +1,10 @@
 """Load API keys by exact name from the environment or a .env file.
 
-The .env file is parsed line by line and never executed or sourced, so
-unrelated secrets in it are not read into this process.
+The .env file is parsed line by line and never executed or sourced. The whole file text is read
+into memory, but only the named keys are kept; every other line is discarded unparsed.
+
+#ASSUME: a .env file is not logged or echoed, so reading its full text is acceptable.
+#VERIFY: parse_env_file returns only the names it is given (tests/test_env.py).
 """
 
 from __future__ import annotations

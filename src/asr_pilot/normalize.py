@@ -100,7 +100,7 @@ def from_openrouter_stt(raw: dict, part: Part, notes: list[str] | None = None) -
     # speaker and speaker_label alike (a one-based id would show one too high). #VERIFY: not run yet,
     # HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
     segs = [
-        Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker", s.get("speaker_label"))), s["text"].strip())
+        Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker") if s.get("speaker") is not None else s.get("speaker_label")), s["text"].strip())
         for s in raw.get("segments", [])
         if s.get("text", "").strip()
     ]
@@ -110,6 +110,18 @@ def from_openrouter_stt(raw: dict, part: Part, notes: list[str] | None = None) -
         if w.get("type") == "audio_event" and _cue_text(w.get("word", "")):
             segs.append(Segment(part.start + w["start"], part.start + w["end"], None, _cue_text(w["word"]), "cue"))
     return segs
+
+
+class VendorResponseError(ValueError):
+    """A vendor reply that carried an error. The vendor's own text stays in `.detail`, off the message.
+
+    #CRITICAL: vendor error text can echo account details, so str() is a fixed line that CLI failure
+    output may print by default. #VERIFY: tests/test_cli.py::test_build_does_not_print_vendor_error_text_by_default.
+    """
+
+    def __init__(self, detail: str):
+        super().__init__("response carried an error (vendor text withheld)")
+        self.detail = detail
 
 
 def extract_response_text(raw: dict) -> str:
@@ -123,7 +135,7 @@ def extract_response_text(raw: dict) -> str:
     error = raw.get("error")
     if error:
         message = error.get("message") if isinstance(error, dict) else error
-        raise ValueError(f"response carried an error: {str(message)[:300]}")
+        raise VendorResponseError(str(message)[:300])
     status = raw.get("status", "completed")
     if status != "completed":
         details = raw.get("incomplete_details")

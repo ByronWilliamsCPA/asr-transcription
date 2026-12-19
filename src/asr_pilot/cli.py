@@ -47,6 +47,20 @@ def _run_dir(root: Path, smoke: bool) -> Path:
     return root / "results" / ("smoke" if smoke else "full")
 
 
+MIN_TARGET_SECONDS = 60.0
+
+
+def _target_seconds(value: str) -> float:
+    """argparse type for --target: a chunk length of at least MIN_TARGET_SECONDS."""
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid number: {value!r}") from None
+    if not seconds >= MIN_TARGET_SECONDS:  # also rejects nan
+        raise argparse.ArgumentTypeError(f"must be at least {MIN_TARGET_SECONDS:g} seconds, got {value}")
+    return seconds
+
+
 def cmd_prep(args) -> int:
     info = prepare(Path(args.source), Path(args.root) / "audio", target=args.target)
     print(f"duration {info['duration']:.1f}s, {len(info['chunks'])} chunks, {info['silences_found']} silences found")
@@ -69,6 +83,8 @@ def _describe_failure(exc: Exception, keys: dict[str, str], show_body: bool = Fa
     if isinstance(exc, ApiError):
         if exc.status_code in (401, 403):
             reason = "authentication or permission rejected"
+        elif exc.status_code == 402:
+            reason = "payment required (account balance too low)"
         elif exc.status_code == 429:
             reason = "rate limited"
         elif exc.status_code >= 500:
@@ -214,7 +230,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("prep", help="copy, re-encode and chunk the source MP3")
     p.add_argument("--source", required=True)
-    p.add_argument("--target", type=float, default=600.0)
+    p.add_argument("--target", type=_target_seconds, default=600.0,
+                   help="chunk length in seconds, at least 60 (default 600)")
     p.set_defaults(func=cmd_prep)
 
     for name, func in (("run", cmd_run), ("build", cmd_build), ("audit", cmd_audit)):
