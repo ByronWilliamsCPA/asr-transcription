@@ -18,7 +18,9 @@ The book holds the agenda (pp2-3), the September 2 minutes (pp5-8), three presen
 
 Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the September minutes (p5) and his own deck (pp11, 14) print `Lobdell`. The list uses `Lobdell`.
 
-## Final list: 57 terms, estimated 269 tokens (limits: 100 terms, 500 tokens)
+## Final list: 51 terms, estimated 240 tokens (limits: 100 terms, 500 tokens)
+
+Trimmed from 57 terms (269 tokens) on 2026-12-19 on the owner's decision: Relative Value, Event Driven, Absolute Return, Forward Calendar, SAMURAI and Super Strategies moved to the excluded table. 'Opportunity Portfolio' stays: the owner says it is an asset class that will come up over time.
 
 | Rank | Term | Count | First page | Role | Why | Spot-term overlap |
 |---|---|---|---|---|---|---|
@@ -27,58 +29,52 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | 3 | Pia Wilson-Body | 7 | 5 | OIC Vice-Chair | council; hyphenated rare surname | - |
 | 4 | Elmer Huh | 7 | 5 | OIC member | full name only: 'Huh' alone is also an interjection | - |
 | 5 | Kevin Olineck | 6 | 5 | PERS Director, OIC member | council; rare surname | Olineck |
-| 6 | SAMURAI | 5 | 35 | benchmark criteria (Tab 4) | acronym acronym, may be spoken as a word; pronunciation not verified | - |
-| 7 | Scott Wickizer | 4 | 2 | Tab 3 presenter | rare surname | Wickizer |
-| 8 | Albourne | 3 | 2 | consultant firm | rare proper noun | Albourne |
-| 9 | Ryan Lobdell | 3 | 5 | Tab 3 presenter | rare surname; agenda page misspells it 'Lobell' | Lobdell |
-| 10 | Justin Deierling | 1 | 2 | Tab 3 presenter (Albourne) | rare surname | Deierling |
-| 11 | Raneen Jalajel | 1 | 2 | Tab 4 presenter (Aon) | rare first and last name | Jalajel |
-| 12 | Akintore | 12 | 1 | OIC Chair, surname form | addressed as 'Chair Akintore'; rarest council surname | Akintore |
-| 13 | Wilson-Body | 9 | 5 | OIC Vice-Chair, surname form | addressed as 'Member Wilson-Body' in motions and votes | - |
-| 14 | Olineck | 6 | 5 | PERS Director, surname form | addressed as 'Member Olineck' | Olineck |
-| 15 | Wickizer | 4 | 2 | Tab 3 presenter, surname form | rare surname | Wickizer |
-| 16 | Lobdell | 3 | 5 | Tab 3 presenter, surname form | rare surname | Lobdell |
-| 17 | Deierling | 1 | 2 | Tab 3 presenter, surname form | rare surname | Deierling |
-| 18 | Jalajel | 1 | 2 | Tab 4 presenter, surname form | rare surname | Jalajel |
-| 19 | Diversifying Strategies | 37 | 2 | Tab 3 program | program name; in the held-out spot terms | Diversifying Strategies |
-| 20 | Aon | 32 | 2 | consultant firm | short, often misheard as 'Eon' or 'Aeon' | Aon |
-| 21 | OPERF | 31 | 2 | baseline keyterms.txt | kept; 31 mentions in the book | - |
-| 22 | SAIF | 26 | 3 | Tab 5 topic | acronym, may be spoken as a word; pronunciation not verified ('safe'); in the held-out spot terms | SAIF |
-| 23 | PERS | 17 | 5 | retirement system | acronym, may be spoken as a word; pronunciation not verified ('purrs'), often mis-transcribed | - |
-| 24 | ACWI | 16 | 21 | MSCI index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
-| 25 | ODCE | 15 | 37 | real estate index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
-| 26 | Elizabeth Steiner | 10 | 1 | State Treasurer | council; surname has spelling variants | Steiner |
-| 27 | Equity Long Short | 0 | none | DSP strategy | no exact match: the book writes 'Equity Long / Short' (2 matches, first p17) and 'Equity Long/Short' (4, first p15); spoken form assumed to be three words | - |
-| 28 | NCREIF | 8 | 37 | real estate index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
-| 29 | Rex Kim | 4 | 1 | Chief Investment Officer, Tab 2 | full name only: 'Kim' alone is shared by several people | - |
-| 30 | Tim Kane | 4 | 2 | Tab 3 presenter | surname homophone of Cain | Kane |
-| 31 | Burgiss | 2 | 37 | benchmark data provider (Tab 4) | rare proper noun | - |
-| 32 | Jamie McCreary | 3 | 3 | Tab 5 presenter (SAIF) | Mc- surname with spelling variants | McCreary |
-| 33 | Steiner | 11 | 1 | State Treasurer, surname form | addressed as 'Treasurer Steiner' | Steiner |
-| 34 | McCreary | 3 | 3 | Tab 5 presenter, surname form | spelling variants | McCreary |
-| 35 | Diversifying Strategies Portfolio | 20 | 11 | Tab 3 program | full program name | Diversifying Strategies |
-| 36 | Alternative Risk Premia | 5 | 16 | DSP strategy | program vocabulary | - |
-| 37 | Super Strategies | 2 | 17 | DSP term | program vocabulary | - |
-| 38 | Opportunity Portfolio | 1 | 39 | OPERF portfolio (Tab 4) | OPERF-specific term | - |
-| 39 | Relative Value | 22 | 15 | DSP strategy | program vocabulary | - |
-| 40 | Event Driven | 14 | 15 | DSP strategy | program vocabulary | - |
-| 41 | Oregon Investment Council | 13 | 1 | baseline keyterms.txt | kept so this list is a superset of the baseline | - |
-| 42 | Tim Miller | 7 | 5 | OIC member | council; common surname, low difficulty | - |
-| 43 | Absolute Return | 9 | 13 | DSP strategy | program vocabulary | - |
-| 44 | Forward Calendar | 3 | 3 | Tab 6 | agenda item name | - |
-| 45 | Louise Howard | 3 | 3 | Tab 5 presenter (SAIF) | common surname, low difficulty | Howard |
-| 46 | Brandon Patterson | 1 | 2 | Tab 4 presenter (Aon) | common surname, low difficulty | Patterson |
-| 47 | Stephen Kennedy | 1 | 2 | Tab 3 presenter (Albourne) | common surname, low difficulty | Kennedy |
-| 48 | basis points | 0 | none | baseline keyterms.txt | kept for comparability; no exact match ('basis point' also 0): the book only writes 'bps' (12 matches, first p38), which is spoken as 'basis points' | - |
-| 49 | Russell 3000 | 11 | 38 | private equity benchmark (Tab 4) | number form varies ('3,000', 'three thousand') | - |
-| 50 | asset allocation | 11 | 7 | baseline keyterms.txt | kept | - |
-| 51 | private equity | 11 | 35 | baseline keyterms.txt | kept | - |
-| 52 | Discretionary Macro | 7 | 19 | DSP strategy | program vocabulary | - |
-| 53 | Bloomberg Aggregate | 4 | 21 | fixed income benchmark (Tabs 4, 5) | index name | - |
-| 54 | Oregon State Treasury | 2 | 2 | baseline keyterms.txt | kept | - |
-| 55 | State Accident Insurance Fund | 2 | 51 | Tab 5 topic | spelled-out name of SAIF | - |
-| 56 | Systematic Macro | 2 | 19 | DSP strategy | program vocabulary | - |
-| 57 | Oregon Public Employees Retirement Fund | 0 | none | baseline keyterms.txt | kept for comparability even though the book never prints it (no shorter form such as 'Oregon Public Employees Retirement' matches either) | - |
+| 6 | Scott Wickizer | 4 | 2 | Tab 3 presenter | rare surname | Wickizer |
+| 7 | Albourne | 3 | 2 | consultant firm | rare proper noun | Albourne |
+| 8 | Ryan Lobdell | 3 | 5 | Tab 3 presenter | rare surname; agenda page misspells it 'Lobell' | Lobdell |
+| 9 | Justin Deierling | 1 | 2 | Tab 3 presenter (Albourne) | rare surname | Deierling |
+| 10 | Raneen Jalajel | 1 | 2 | Tab 4 presenter (Aon) | rare first and last name | Jalajel |
+| 11 | Akintore | 12 | 1 | OIC Chair, surname form | addressed as 'Chair Akintore'; rarest council surname | Akintore |
+| 12 | Wilson-Body | 9 | 5 | OIC Vice-Chair, surname form | addressed as 'Member Wilson-Body' in motions and votes | - |
+| 13 | Olineck | 6 | 5 | PERS Director, surname form | addressed as 'Member Olineck' | Olineck |
+| 14 | Wickizer | 4 | 2 | Tab 3 presenter, surname form | rare surname | Wickizer |
+| 15 | Lobdell | 3 | 5 | Tab 3 presenter, surname form | rare surname | Lobdell |
+| 16 | Deierling | 1 | 2 | Tab 3 presenter, surname form | rare surname | Deierling |
+| 17 | Jalajel | 1 | 2 | Tab 4 presenter, surname form | rare surname | Jalajel |
+| 18 | Diversifying Strategies | 37 | 2 | Tab 3 program | program name; in the held-out spot terms | Diversifying Strategies |
+| 19 | Aon | 32 | 2 | consultant firm | short, often misheard as 'Eon' or 'Aeon' | Aon |
+| 20 | OPERF | 31 | 2 | baseline keyterms.txt | kept; 31 mentions in the book | - |
+| 21 | SAIF | 26 | 3 | Tab 5 topic | acronym, may be spoken as a word; pronunciation not verified ('safe'); in the held-out spot terms | SAIF |
+| 22 | PERS | 17 | 5 | retirement system | acronym, may be spoken as a word; pronunciation not verified ('purrs'), often mis-transcribed | - |
+| 23 | ACWI | 16 | 21 | MSCI index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
+| 24 | ODCE | 15 | 37 | real estate index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
+| 25 | Elizabeth Steiner | 10 | 1 | State Treasurer | council; surname has spelling variants | Steiner |
+| 26 | Equity Long Short | 0 | none | DSP strategy | no exact match: the book writes 'Equity Long / Short' (2 matches, first p17) and 'Equity Long/Short' (4, first p15); spoken form assumed to be three words | - |
+| 27 | NCREIF | 8 | 37 | real estate index (Tabs 4, 5) | acronym, may be spoken as a word; pronunciation not verified | - |
+| 28 | Rex Kim | 4 | 1 | Chief Investment Officer, Tab 2 | full name only: 'Kim' alone is shared by several people | - |
+| 29 | Tim Kane | 4 | 2 | Tab 3 presenter | surname homophone of Cain | Kane |
+| 30 | Burgiss | 2 | 37 | benchmark data provider (Tab 4) | rare proper noun | - |
+| 31 | Jamie McCreary | 3 | 3 | Tab 5 presenter (SAIF) | Mc- surname with spelling variants | McCreary |
+| 32 | Steiner | 11 | 1 | State Treasurer, surname form | addressed as 'Treasurer Steiner' | Steiner |
+| 33 | McCreary | 3 | 3 | Tab 5 presenter, surname form | spelling variants | McCreary |
+| 34 | Diversifying Strategies Portfolio | 20 | 11 | Tab 3 program | full program name | Diversifying Strategies |
+| 35 | Alternative Risk Premia | 5 | 16 | DSP strategy | program vocabulary | - |
+| 36 | Opportunity Portfolio | 1 | 39 | OPERF portfolio (Tab 4) | OPERF asset class (owner: it will come up over time) | - |
+| 37 | Oregon Investment Council | 13 | 1 | baseline keyterms.txt | kept so this list is a superset of the baseline | - |
+| 38 | Tim Miller | 7 | 5 | OIC member | council; common surname, low difficulty | - |
+| 39 | Louise Howard | 3 | 3 | Tab 5 presenter (SAIF) | common surname, low difficulty | Howard |
+| 40 | Brandon Patterson | 1 | 2 | Tab 4 presenter (Aon) | common surname, low difficulty | Patterson |
+| 41 | Stephen Kennedy | 1 | 2 | Tab 3 presenter (Albourne) | common surname, low difficulty | Kennedy |
+| 42 | basis points | 0 | none | baseline keyterms.txt | kept for comparability; no exact match ('basis point' also 0): the book only writes 'bps' (12 matches, first p38), which is spoken as 'basis points' | - |
+| 43 | Russell 3000 | 11 | 38 | private equity benchmark (Tab 4) | number form varies ('3,000', 'three thousand') | - |
+| 44 | asset allocation | 11 | 7 | baseline keyterms.txt | kept | - |
+| 45 | private equity | 11 | 35 | baseline keyterms.txt | kept | - |
+| 46 | Discretionary Macro | 7 | 19 | DSP strategy | program vocabulary | - |
+| 47 | Bloomberg Aggregate | 4 | 21 | fixed income benchmark (Tabs 4, 5) | index name | - |
+| 48 | Oregon State Treasury | 2 | 2 | baseline keyterms.txt | kept | - |
+| 49 | State Accident Insurance Fund | 2 | 51 | Tab 5 topic | spelled-out name of SAIF | - |
+| 50 | Systematic Macro | 2 | 19 | DSP strategy | program vocabulary | - |
+| 51 | Oregon Public Employees Retirement Fund | 0 | none | baseline keyterms.txt | kept for comparability even though the book never prints it (no shorter form such as 'Oregon Public Employees Retirement' matches either) | - |
 
 ## Excluded candidates, highest count first
 
@@ -90,11 +86,13 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | October | 34 | 1 | no | Date word. |
 | Annual Review | 23 | 3 | no | Generic English phrase, nothing for ASR to get wrong. |
 | Directional | 22 | 15 | no | Ordinary English word. |
+| Relative Value | 22 | 15 | no | Removed from the list on 2026-12-19: generic phrase, risk of insertion. |
 | Fixed Income | 21 | 16 | no | Common finance phrase that every vendor transcribes correctly. |
 | OIC | 17 | 2 | no | Spoken as letters; not hard to transcribe; the full name is already in keyterms.txt. |
 | Public Equity | 17 | 16 | no | Common finance phrase that every vendor transcribes correctly. |
 | Real Estate | 15 | 35 | no | Common phrase. |
 | Investment Policy Statements | 14 | 41 | no | Ordinary words that Aon says; judged not worth a slot. The list is under budget, so this is a ranking choice, not a limit. |
+| Event Driven | 14 | 15 | no | Removed from the list on 2026-12-19: generic phrase, risk of insertion. |
 | Aon Investments USA Inc | 12 | 32 | no | Disclaimer boilerplate on every Aon slide; not spoken. |
 | Managing Principal | 12 | 7 | no | Job title, from the September minutes; generic. |
 | Meketa | 12 | 7 | no | Appears only in the September 2 minutes (pp7-8); Meketa is not on the October 21 agenda. |
@@ -104,6 +102,7 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | Regular Meeting | 11 | 4 | no | Generic phrase. |
 | OST | 9 | 6 | no | Spoken as letters (O-S-T). |
 | Real Assets | 9 | 39 | no | Common phrase. |
+| Absolute Return | 9 | 13 | no | Removed from the list on 2026-12-19: generic phrase, risk of insertion. |
 | CSF | 8 | 6 | no | Spoken as letters (C-S-F). |
 | Private and Confidential | 8 | 33 | no | Slide footer boilerplate; not spoken. |
 | Huh | 7 | 5 | no | Alone it is also an interjection; the full name 'Elmer Huh' is used instead. |
@@ -111,13 +110,16 @@ Name conflict: the agenda page (p2) prints one presenter as `Ryan Lobell`; the S
 | CFA | 6 | 11 | no | Spoken as letters; appears as a credential after names. |
 | Trustee | 6 | 7 | no | September PERS Board trustees; generic word. |
 | Kim | 5 | 1 | no | Several people share it; 'Rex Kim' is used instead. |
+| SAMURAI | 5 | 35 | no | Removed from the list on 2026-12-19: footnote-level: four of its five mentions are slide footnotes or a slide title (first on p35); the baseline transcript already writes it correctly (2 spoken mentions). |
 | Strategic Asset Allocation | 4 | 7 | no | Ordinary words, mostly from the September minutes; not worth a slot. |
 | AUM | 3 | 28 | no | Spoken as letters. |
 | CAIA | 3 | 11 | no | Spoken as letters; appears as a credential after names. |
 | Jeffrey Bailey | 3 | 35 | no | Cited only in a footnote about the SAMURAI criteria; unlikely to be spoken. |
 | Milliman | 3 | 7 | no | September 2 joint session only; not on the October 21 agenda. |
+| Forward Calendar | 3 | 3 | no | Removed from the list on 2026-12-19: generic phrase, risk of insertion (an agenda item name, not a hard word). |
 | GTCR | 2 | 6 | no | September committee report fund; not on the October 21 agenda. |
 | Kirkoswald | 2 | 6 | no | September committee report fund; October's report is not in the book. |
+| Super Strategies | 2 | 17 | no | Removed from the list on 2026-12-19: generic phrase, risk of insertion. |
 | Alpine Investors | 1 | 6 | no | September committee report fund; not on the October 21 agenda. |
 | Doug Fir Fund | 1 | 6 | no | September committee report fund; not on the October 21 agenda. |
 | Kaplan-Schoar | 1 | 37 | no | Footnote only (p37); not likely to be spoken. |

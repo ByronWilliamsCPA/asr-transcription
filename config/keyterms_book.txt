@@ -1,13 +1,13 @@
 # One term per line. Lines starting with # are ignored.
 # Key terms for the Deepgram nova-3-book variant, from the 2026-10-21 OIC public board book.
 # Ranked by likely-spoken frequency times difficulty. Superset of keyterms.txt.
+# Trimmed on 2026-12-19 from 57 to 51 terms (240 estimated tokens): six generic or footnote-level terms were removed by the owner's decision.
 # Limits: at most 100 terms, at most 500 tokens in total (see docs/superpowers/notes/bookterms-inventory.md).
 HFRI
 Alline Akintore
 Pia Wilson-Body
 Elmer Huh
 Kevin Olineck
-SAMURAI
 Scott Wickizer
 Albourne
 Ryan Lobdell
@@ -38,14 +38,9 @@ Steiner
 McCreary
 Diversifying Strategies Portfolio
 Alternative Risk Premia
-Super Strategies
 Opportunity Portfolio
-Relative Value
-Event Driven
 Oregon Investment Council
 Tim Miller
-Absolute Return
-Forward Calendar
 Louise Howard
 Brandon Patterson
 Stephen Kennedy
