@@ -167,7 +167,9 @@ def cmd_build(args) -> int:
         try:
             mode = json.loads((out / "summary.json").read_text())["parts_mode"]
             parts = load_parts(root / "audio", mode, args.smoke)
-            raws = load_verified_raws(c, parts, mode, out / "raw")
+            # Only a contender with its own list needs it: its sidecar records the list it was run with.
+            hints = _hints_for(c, root) if c.hints_file != DEFAULT_HINTS_FILE else None
+            raws = load_verified_raws(c, parts, mode, out / "raw", hints)
             transcript = normalize(c, list(zip(parts, raws)))
             (out / "normalized.json").write_text(json.dumps(transcript.to_dict(), indent=2))
             # A rewritten page invalidates any audit of the old one; drop it so the report cannot show it.

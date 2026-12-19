@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -12,7 +13,7 @@ import httpx
 
 from .audio import Part
 from .audit import RESULT_FILES
-from .contenders import Contender
+from .contenders import DEFAULT_HINTS_FILE, Contender
 from .schema import JSON
 from .vendors import CALLERS, ApiError, with_retries
 
@@ -28,9 +29,21 @@ def _write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _meta_for(c: Contender, part: Part, parts_mode: str) -> JSON:
-    return {"parts_mode": parts_mode, "start": part.start, "end": part.end,
-            "name": part.path.name, "contender": c.id}
+def _meta_for(c: Contender, part: Part, parts_mode: str, hints: list[str] | None = None) -> JSON:
+    """The sidecar for one part: what must match for a raw response to be reused or built from.
+
+    #CRITICAL: a contender with its own hints file also records a digest of the hints it sent, so
+    editing that file makes its paid cache stale. The default-file contenders keep exactly the five
+    keys their existing caches were written with. #VERIFY: tests/test_book_contender.py::
+    test_original_contenders_keep_the_exact_sidecar_they_always_had.
+    """
+    meta: JSON = {"parts_mode": parts_mode, "start": part.start, "end": part.end,
+                  "name": part.path.name, "contender": c.id}
+    if c.hints_file != DEFAULT_HINTS_FILE:
+        if hints is None:
+            raise ValueError(f"{c.id} uses its own hints file; pass the hints so the cache can be checked")
+        meta["hints_sha256"] = hashlib.sha256("\n".join(hints).encode()).hexdigest()
+    return meta
 
 
 class StaleRawError(RuntimeError):
@@ -54,17 +67,20 @@ def _clear_derived(out_dir: Path) -> None:
         (out_dir / "audit" / name).unlink(missing_ok=True)
 
 
-def load_verified_raws(c: Contender, parts: list[Part], parts_mode: str, raw_dir: Path) -> list[JSON]:
+def load_verified_raws(
+    c: Contender, parts: list[Part], parts_mode: str, raw_dir: Path, hints: list[str] | None = None
+) -> list[JSON]:
     """The raw response of every part, each checked against its sidecar.
 
     A sidecar is the record of which part (mode, time range, file, contender) wrote the raw file next
     to it. Raises StaleRawError when one is missing, unreadable or differs from what the current prep
-    and the summary's mode would produce, so a mix of two runs is refused instead of rendered.
+    and the summary's mode would produce, so a mix of two runs is refused instead of rendered. A
+    contender with its own hints file also needs `hints`, so an edited list is refused too.
     """
     raws: list[JSON] = []
     for part in parts:
         stem = f"part-{part.index:03d}"
-        expected = _meta_for(c, part, parts_mode)
+        expected = _meta_for(c, part, parts_mode, hints)
         try:
             actual = json.loads((raw_dir / f"{stem}.meta.json").read_text())
         except (OSError, ValueError) as exc:
@@ -130,7 +146,7 @@ def run_contender(
     for part in parts:
         raw_path = raw_dir / f"part-{part.index:03d}.json"
         meta_path = raw_dir / f"part-{part.index:03d}.meta.json"
-        expected = _meta_for(c, part, parts_mode)
+        expected = _meta_for(c, part, parts_mode, hints)
         cached = None if force else _load_cached(raw_path, meta_path, expected)
         if cached is not None:
             _log(log_path, {"contender": c.id, "part": part.index, "cached": True})
