@@ -300,14 +300,16 @@ def test_report_distinguishes_attempted_from_never_attempted_contenders(tmp_path
         if cid == "whisper-1":
             assert f"({cid})" not in section
             continue
-        state = "attempted" if cid == "gemini-3-5-flash" else "not attempted"
-        line = (f"- {contender.label} ({cid}): {state}, no results in this run; "
-                "the reason, if known, is in the Recommendation")
+        if cid == "gemini-3-5-flash":
+            line = f"- {contender.label} ({cid}): attempted, no results (see the status paragraph)"
+        else:
+            line = (f"- {contender.label} ({cid}): not attempted, no results in this run; "
+                    "the reason, if known, is in the Recommendation")
         assert line in section
     assert "not run, no results" not in text
 
 
-def test_report_has_no_not_run_section_when_every_contender_ran(tmp_path):
+def test_report_has_no_without_results_section_when_every_contender_ran(tmp_path):
     from asr_pilot.contenders import CONTENDERS
 
     for cid in CONTENDERS:
@@ -316,3 +318,56 @@ def test_report_has_no_not_run_section_when_every_contender_ran(tmp_path):
         (base / "normalized.json").write_text(json.dumps(sample().to_dict()))
 
     assert "Contenders without results" not in build_report(tmp_path, [])
+
+
+def _raw_parts(base, indices):
+    raw = base / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    for i in indices:
+        (raw / f"part-{i:03d}.json").write_text("{}")
+        (raw / f"part-{i:03d}.meta.json").write_text("{}")
+
+
+def _without_results_line(tmp_path, cid):
+    from asr_pilot.contenders import CONTENDERS
+
+    section = build_report(tmp_path, []).split("## Contenders without results", 1)[1].split("\n## ", 1)[0]
+    return next(line for line in section.splitlines() if f"({cid})" in line), CONTENDERS[cid].label
+
+
+def test_run_finished_but_not_built_is_not_described_as_a_failure(tmp_path):
+    base = tmp_path / "gemini-3-5-flash"
+    _raw_parts(base, range(3))
+    (base / "summary.json").write_text(json.dumps({"parts": 3}))  # written only after the last part
+    (tmp_path / "whisper-1").mkdir()
+    (tmp_path / "whisper-1" / "normalized.json").write_text(json.dumps(sample().to_dict()))
+
+    line, label = _without_results_line(tmp_path, "gemini-3-5-flash")
+
+    assert line == f"- {label} (gemini-3-5-flash): run finished, 3 raw parts on disk, transcript not built"
+    assert "attempted" not in line and "no results" not in line
+
+
+def test_part_files_without_a_matching_summary_are_reported_as_an_unfinished_run(tmp_path):
+    base = tmp_path / "gemini-3-5-flash"
+    _raw_parts(base, range(2))
+    (base / "summary.json").write_text(json.dumps({"parts": 3}))  # 2 of 3 parts saved
+    (base / "raw" / "part-002.json").write_text("{}")  # raw without its sidecar: not a completed part
+    (tmp_path / "whisper-1").mkdir()
+    (tmp_path / "whisper-1" / "normalized.json").write_text(json.dumps(sample().to_dict()))
+    line, label = _without_results_line(tmp_path, "gemini-3-5-flash")
+    assert line == (f"- {label} (gemini-3-5-flash): run started, 2 of 3 expected parts complete on disk; "
+                    "run not confirmed finished, transcript not built")
+
+    (base / "summary.json").unlink()  # no summary: the expected number is unknown
+    line, _ = _without_results_line(tmp_path, "gemini-3-5-flash")
+    assert line == (f"- {label} (gemini-3-5-flash): run started, 2 raw parts on disk, no run summary; "
+                    "run not confirmed finished, transcript not built")
+
+
+def test_empty_raw_directory_is_attempted_with_no_results(tmp_path):
+    (tmp_path / "gemini-3-5-flash" / "raw").mkdir(parents=True)
+    (tmp_path / "whisper-1").mkdir()
+    (tmp_path / "whisper-1" / "normalized.json").write_text(json.dumps(sample().to_dict()))
+    line, label = _without_results_line(tmp_path, "gemini-3-5-flash")
+    assert line == f"- {label} (gemini-3-5-flash): attempted, no results (see the status paragraph)"
