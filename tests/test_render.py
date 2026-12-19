@@ -443,6 +443,7 @@ def _css_colours(css: str) -> set[str]:
     the only background in the template.
     """
     found: set[str] = set()
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)  # a comment is not a declaration
     # Scan declarations only inside {...} rule bodies, so a colon in a selector (a:hover) cannot be
     # mistaken for the start of a declaration and swallow the first real one.
     declarations = [d for body in re.findall(r"\{([^{}]*)\}", css) for d in body.split(";")]
@@ -479,6 +480,11 @@ def test_css_colour_scan_catches_every_colour_form():
     assert _css_colours("a:focus-visible{outline:3px solid #0b4f9c}") == {"#0b4f9c"}
     assert _css_colours("p{margin:0} a:hover{color:#000}") == {"#000000"}
     assert _css_colours("@media (min-width: 40em) { a:hover { color: #abc } }") == {"#aabbcc"}
+    # Comments are not declarations: one inside a rule body must not hide or add a colour.
+    assert _css_colours("a { /* c: red */ color:#000 }") == {"#000000"}
+    assert _css_colours("a { color:#000; /* color: #fff */ }") == {"#000000"}
+    assert _css_colours("/* a { color: red } */ p { color: #111 }") == {"#111111"}
+    assert _css_colours("a { /* multi\nline color: #fff */ color:#000 }") == {"#000000"}
     for bad in ("a:hover{color:red}", "a:focus-visible{outline:3px solid transparent}",
                 "p{margin:0} a:hover{color:rgb(0,0,0)}", "p:first-child { background: white }"):
         try:

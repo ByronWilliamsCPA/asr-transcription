@@ -301,7 +301,7 @@ def test_report_distinguishes_attempted_from_never_attempted_contenders(tmp_path
             assert f"({cid})" not in section
             continue
         if cid == "gemini-3-5-flash":
-            line = f"- {contender.label} ({cid}): attempted, no results (see the status paragraph)"
+            line = f"- {contender.label} ({cid}): attempted, no results (see the Recommendation section)"
         else:
             line = (f"- {contender.label} ({cid}): not attempted, no results in this run; "
                     "the reason, if known, is in the Recommendation")
@@ -370,4 +370,16 @@ def test_empty_raw_directory_is_attempted_with_no_results(tmp_path):
     (tmp_path / "whisper-1").mkdir()
     (tmp_path / "whisper-1" / "normalized.json").write_text(json.dumps(sample().to_dict()))
     line, label = _without_results_line(tmp_path, "gemini-3-5-flash")
-    assert line == f"- {label} (gemini-3-5-flash): attempted, no results (see the status paragraph)"
+    assert line == f"- {label} (gemini-3-5-flash): attempted, no results (see the Recommendation section)"
+
+
+def test_more_raw_parts_on_disk_than_the_summary_expects_is_stated_as_a_mismatch(tmp_path):
+    base = tmp_path / "gemini-3-5-flash"
+    _raw_parts(base, range(4))
+    (base / "summary.json").write_text(json.dumps({"parts": 3}))
+    (tmp_path / "whisper-1").mkdir()
+    (tmp_path / "whisper-1" / "normalized.json").write_text(json.dumps(sample().to_dict()))
+    line, label = _without_results_line(tmp_path, "gemini-3-5-flash")
+    assert line == (f"- {label} (gemini-3-5-flash): 4 raw parts on disk but the run summary says 3; "
+                    "the counts differ, transcript not built")
+    assert "of 3 expected" not in line

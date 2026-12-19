@@ -86,12 +86,15 @@ def _without_results_note(run_dir: Path, cid: str) -> str:
         return "not attempted, no results in this run; the reason, if known, is in the Recommendation"
     done, expected = _completed_parts(base / "raw"), _expected_parts(base)
     if done == 0:
-        return "attempted, no results (see the status paragraph)"
+        return "attempted, no results (see the Recommendation section)"
     if expected is None:
         return (f"run started, {_plural(done, 'raw part')} on disk, no run summary; "
                 "run not confirmed finished, transcript not built")
     if done == expected:
         return f"run finished, {_plural(done, 'raw part')} on disk, transcript not built"
+    if done > expected:
+        return (f"{_plural(done, 'raw part')} on disk but the run summary says {expected}; "
+                "the counts differ, transcript not built")
     return (f"run started, {done} of {expected} expected parts complete on disk; "
             "run not confirmed finished, transcript not built")
 
