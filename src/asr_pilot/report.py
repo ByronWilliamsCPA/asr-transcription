@@ -71,6 +71,10 @@ def build_report(run_dir: Path, spot_terms: list[str]) -> str:
         out.append(f"| {CONTENDERS[cid].label} | {field('parts')} | {field('parts_mode')} | "
                    f"{field('audio_minutes')} | {field('wall_seconds')} | {field('estimated_cost_usd')} | "
                    f"{field('reported_cost_usd')} | {field('fallback')} |")
+    missing = [cid for cid in CONTENDERS if cid not in loaded]
+    if missing:
+        out += ["", "## Contenders not run", ""]
+        out += [f"- {CONTENDERS[cid].label} ({cid}): not run, no results" for cid in missing]
     out += ["", "## Transcript statistics", "",
             "| Contender | Words | Speakers | Cues | Segments | Notes |", "|---|---|---|---|---|---|"]
     stats = {cid: transcript_stats(t, spot_terms) for cid, (_, t, _) in loaded.items()}
