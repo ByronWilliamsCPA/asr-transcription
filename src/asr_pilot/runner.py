@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from .audio import Part
+from .audit import RESULT_FILES
 from .contenders import Contender
 from .vendors import CALLERS, ApiError, with_retries
 
@@ -29,6 +30,55 @@ def _write_atomic(path: Path, text: str) -> None:
 def _meta_for(c: Contender, part: Part, parts_mode: str) -> dict:
     return {"parts_mode": parts_mode, "start": part.start, "end": part.end,
             "name": part.path.name, "contender": c.id}
+
+
+class StaleRawError(RuntimeError):
+    """The raw files on disk do not belong to the parts a summary describes."""
+
+
+# Derived from the raw files and the summary: a new run makes them stale, so it removes them first.
+_DERIVED_FILES = ("summary.json", "normalized.json", "transcript.html")
+
+
+def _clear_derived(out_dir: Path) -> None:
+    """Remove the summary and everything built from it before a run starts.
+
+    #CRITICAL: a run that fails part-way must not leave a summary.json claiming success, or `build`
+    would trust it over raw files from two different runs (whole vs chunks) and render a partial
+    meeting as the whole one. #VERIFY: tests/test_runner.py::test_run_start_removes_the_old_summary_and_derived_files.
+    """
+    for name in _DERIVED_FILES:
+        (out_dir / name).unlink(missing_ok=True)
+    for name in RESULT_FILES:  # an audit of the old page would otherwise outlive it
+        (out_dir / "audit" / name).unlink(missing_ok=True)
+
+
+def load_verified_raws(c: Contender, parts: list[Part], parts_mode: str, raw_dir: Path) -> list[dict]:
+    """The raw response of every part, each checked against its sidecar.
+
+    A sidecar is the record of which part (mode, time range, file, contender) wrote the raw file next
+    to it. Raises StaleRawError when one is missing, unreadable or differs from what the current prep
+    and the summary's mode would produce, so a mix of two runs is refused instead of rendered.
+    """
+    raws: list[dict] = []
+    for part in parts:
+        stem = f"part-{part.index:03d}"
+        expected = _meta_for(c, part, parts_mode)
+        try:
+            actual = json.loads((raw_dir / f"{stem}.meta.json").read_text())
+        except (OSError, ValueError) as exc:
+            raise StaleRawError(
+                f"{stem}: sidecar is missing or unreadable ({type(exc).__name__}); "
+                f"re-run `asr-pilot run {c.id}` before building"
+            ) from None
+        if actual != expected:
+            differs = sorted(k for k in expected if not isinstance(actual, dict) or actual.get(k) != expected[k])
+            raise StaleRawError(
+                f"{stem}: raw file was not written for {parts_mode} part {part.index} of the current prep "
+                f"(sidecar differs in: {', '.join(differs)}); re-run `asr-pilot run {c.id}` before building"
+            )
+        raws.append(json.loads((raw_dir / f"{stem}.json").read_text()))
+    return raws
 
 
 def _load_cached(raw_path: Path, meta_path: Path, expected: dict) -> dict | None:
@@ -68,6 +118,8 @@ def run_contender(
     force: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[dict]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _clear_derived(out_dir)
     raw_dir = out_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     log_path = out_dir / "run.log"

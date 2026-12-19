@@ -5,7 +5,10 @@ import httpx
 import pytest
 
 from asr_pilot import cli
+from asr_pilot.audio import load_parts
 from asr_pilot.cli import describe_shape, main
+from asr_pilot.contenders import CONTENDERS
+from asr_pilot.runner import _meta_for
 from asr_pilot.vendors import TIMEOUT
 
 FAKE_KEY = "sk-test-FAKEKEY-0123456789"
@@ -31,6 +34,16 @@ def _make_audio(root, n_chunks=2):
         "duration": 60.0 * n_chunks, "work": str(audio / "work.mp3"), "smoke": str(smoke),
         "smoke_seconds": 30.0, "silences_found": 0, "chunks": chunks}))
     return audio
+
+
+def _write_raws(tmp_path, out, cid, mode, raws, smoke=False):
+    """Write raw files with the sidecars the runner would write for the prepped audio."""
+    parts = load_parts(tmp_path / "audio", mode, smoke)
+    (out / "raw").mkdir(parents=True, exist_ok=True)
+    for part, raw in zip(parts, raws):
+        (out / "raw" / f"part-{part.index:03d}.json").write_text(json.dumps(raw))
+        meta = _meta_for(CONTENDERS[cid], part, mode)
+        (out / "raw" / f"part-{part.index:03d}.meta.json").write_text(json.dumps(meta))
 
 
 def _mock_client(monkeypatch, handler):
@@ -102,11 +115,9 @@ def test_build_reads_raws_by_part_list_ignores_orphans_and_keeps_notes(tmp_path)
     _make_audio(tmp_path)
     out = tmp_path / "results" / "full" / "gemini-3-5-flash"
     raw = out / "raw"
-    raw.mkdir(parents=True)
+    out.mkdir(parents=True)
     (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
-    for i in (0, 1):
-        (raw / f"part-{i:03d}.json").write_text(json.dumps({"output_text": "no timestamps here"}))
-        (raw / f"part-{i:03d}.meta.json").write_text("{}")
+    _write_raws(tmp_path, out, "gemini-3-5-flash", "chunks", [{"output_text": "no timestamps here"}] * 2)
     (raw / "part-009.json").write_text("not json at all")  # orphan from a forced mode switch
 
     assert main(["--root", str(tmp_path), "build", "gemini-3-5-flash"]) == 0
@@ -221,10 +232,9 @@ def test_run_all_continues_after_untyped_failure_and_exits_nonzero(tmp_path, mon
 
 def _good_gemini(tmp_path):
     out = tmp_path / "results" / "full" / "gemini-3-5-flash"
-    (out / "raw").mkdir(parents=True)
+    out.mkdir(parents=True)
     (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
-    for i in (0, 1):
-        (out / "raw" / f"part-{i:03d}.json").write_text(json.dumps({"output_text": "no timestamps here"}))
+    _write_raws(tmp_path, out, "gemini-3-5-flash", "chunks", [{"output_text": "no timestamps here"}] * 2)
     return out
 
 
@@ -232,9 +242,12 @@ def _good_gemini(tmp_path):
 def test_build_all_continues_after_untyped_failure_and_exits_nonzero(tmp_path, capsys, raw_text):
     _make_audio(tmp_path)
     broken = tmp_path / "results" / "full" / "whisper-1"
-    (broken / "raw").mkdir(parents=True)
+    broken.mkdir(parents=True)
     (broken / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
-    if raw_text is not None:
+    _write_raws(tmp_path, broken, "whisper-1", "chunks", [{}, {}])
+    if raw_text is None:
+        (broken / "raw" / "part-000.json").unlink()
+    else:
         (broken / "raw" / "part-000.json").write_text(raw_text)
     good = _good_gemini(tmp_path)
 
@@ -260,11 +273,11 @@ def test_build_all_with_one_contender_with_results_and_the_rest_without(tmp_path
 def test_build_follows_fallback_parts_mode_for_a_whole_mode_contender(tmp_path):
     _make_audio(tmp_path)
     out = tmp_path / "results" / "full" / "deepgram-nova-3"  # whole-mode contender that fell back
-    (out / "raw").mkdir(parents=True)
+    out.mkdir(parents=True)
     (out / "summary.json").write_text(json.dumps({"parts_mode": "chunks", "fallback": True}))
-    for i in (0, 1):
-        raw = {"results": {"utterances": [{"start": 1.0, "end": 2.0, "speaker": 0, "transcript": f"part {i}"}]}}
-        (out / "raw" / f"part-{i:03d}.json").write_text(json.dumps(raw))
+    raws = [{"results": {"utterances": [{"start": 1.0, "end": 2.0, "speaker": 0, "transcript": f"part {i}"}]}}
+            for i in (0, 1)]
+    _write_raws(tmp_path, out, "deepgram-nova-3", "chunks", raws)
 
     assert main(["--root", str(tmp_path), "build", "deepgram-nova-3"]) == 0
 
@@ -400,10 +413,9 @@ def test_shape_command_prints_keys_and_types_only(tmp_path, capsys):
 
 def _broken_whisper(tmp_path):
     broken = tmp_path / "results" / "full" / "whisper-1"
-    (broken / "raw").mkdir(parents=True)
+    broken.mkdir(parents=True)
     (broken / "summary.json").write_text(json.dumps({"parts_mode": "chunks"}))
-    for i in (0, 1):
-        (broken / "raw" / f"part-{i:03d}.json").write_text(json.dumps({"segments": []}))
+    _write_raws(tmp_path, broken, "whisper-1", "chunks", [{"segments": []}] * 2)
     return broken
 
 
@@ -571,3 +583,80 @@ def test_build_removes_stale_audit_results_for_that_contender(tmp_path):
 
     assert [p.name for p in audit_dir.iterdir()] == ["keepme.txt"]
     assert (other / "audit_summary.json").exists()  # another contender is untouched
+
+
+# ---- build refuses raw files that do not belong to the summary's parts ------------------
+
+def _whole_deepgram(tmp_path):
+    """A finished whole-file deepgram result: one part covering the whole 120 s of audio."""
+    audio = tmp_path / "audio"
+    info = json.loads((audio / "prep.json").read_text())
+    work = audio / "work.mp3"
+    work.write_bytes(b"fake-mp3")
+    info["duration"] = 120.0
+    info["work"] = str(work)
+    (audio / "prep.json").write_text(json.dumps(info))
+    out = tmp_path / "results" / "full" / "deepgram-nova-3"
+    out.mkdir(parents=True)
+    (out / "summary.json").write_text(json.dumps({"parts_mode": "whole", "fallback": False}))
+    raw = {"results": {"utterances": [{"start": 1.0, "end": 2.0, "speaker": 0, "transcript": "whole"}]}}
+    _write_raws(tmp_path, out, "deepgram-nova-3", "whole", [raw])
+    return out
+
+
+def test_build_happy_path_passes_the_sidecar_check_for_whole_and_chunks(tmp_path, capsys):
+    _make_audio(tmp_path)
+    _good_gemini(tmp_path)
+    _whole_deepgram(tmp_path)
+    assert main(["--root", str(tmp_path), "build", "all"]) == 0
+    out = capsys.readouterr().out
+    assert "gemini-3-5-flash: built 2 segments" in out and "deepgram-nova-3: built 1 segments" in out
+
+
+def test_build_refuses_a_chunk_written_over_a_whole_part(tmp_path, capsys):
+    """The failed `--force` scenario: summary says whole, part-000 now holds chunk 0 from the fallback."""
+    _make_audio(tmp_path)
+    out = _whole_deepgram(tmp_path)
+    chunk0 = load_parts(tmp_path / "audio", "chunks", False)[0]
+    meta = _meta_for(CONTENDERS["deepgram-nova-3"], chunk0, "chunks")
+    (out / "raw" / "part-000.meta.json").write_text(json.dumps(meta))
+    before = (out / "raw" / "part-000.json").read_text()
+
+    assert main(["--root", str(tmp_path), "build", "deepgram-nova-3"]) == 1
+
+    err = capsys.readouterr().err
+    assert "deepgram-nova-3: FAILED" in err and "part-000" in err and "run" in err
+    assert not (out / "normalized.json").exists() and not (out / "transcript.html").exists()
+    assert (out / "raw" / "part-000.json").read_text() == before
+
+
+def test_build_refuses_a_sidecar_from_another_chunking(tmp_path, capsys):
+    _make_audio(tmp_path)
+    out = _good_gemini(tmp_path)
+    meta_path = out / "raw" / "part-001.meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["end"] = 300.0  # raw file written for a different prep
+    meta_path.write_text(json.dumps(meta))
+
+    assert main(["--root", str(tmp_path), "build", "gemini-3-5-flash"]) == 1
+
+    assert "part-001" in capsys.readouterr().err
+    assert not (out / "normalized.json").exists()
+
+
+@pytest.mark.parametrize("damage", ["missing", "unreadable", "other_contender"])
+def test_build_refuses_a_missing_or_foreign_sidecar(tmp_path, capsys, damage):
+    _make_audio(tmp_path)
+    out = _good_gemini(tmp_path)
+    meta_path = out / "raw" / "part-000.meta.json"
+    if damage == "missing":
+        meta_path.unlink()
+    elif damage == "unreadable":
+        meta_path.write_text("{not json")
+    else:
+        meta_path.write_text(json.dumps({**json.loads(meta_path.read_text()), "contender": "whisper-1"}))
+
+    assert main(["--root", str(tmp_path), "build", "gemini-3-5-flash"]) == 1
+
+    assert "part-000" in capsys.readouterr().err
+    assert not (out / "normalized.json").exists()

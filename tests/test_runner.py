@@ -5,7 +5,7 @@ import pytest
 
 from asr_pilot.audio import Part
 from asr_pilot.contenders import CONTENDERS
-from asr_pilot.runner import run_contender, run_with_fallback
+from asr_pilot.runner import StaleRawError, load_verified_raws, run_contender, run_with_fallback
 from asr_pilot.vendors import ApiError
 
 
@@ -203,3 +203,59 @@ def test_a_400_does_not_fall_back(tmp_path):
         run_with_fallback(CONTENDERS["deepgram-nova-3"], make_parts(tmp_path, 1), make_parts(tmp_path, 2),
                           "k", [], out, client, sleep=lambda s: None)
     assert exc.value.status_code == 400 and len(calls) == 1
+
+
+def test_run_start_removes_the_old_summary_and_derived_files(tmp_path):
+    out = tmp_path / "out"
+    client, _ = counting_client([(200, {"text": "hi"})])
+    parts = make_parts(tmp_path, 1)
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
+    for name in ("normalized.json", "transcript.html"):
+        (out / name).write_text("old")
+    assert (out / "summary.json").exists()
+
+    failing, _ = counting_client([(400, {"err": "bad"})])
+    with pytest.raises(ApiError):
+        run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, failing, force=True, parts_mode="chunks",
+                      sleep=lambda s: None)
+
+    assert not (out / "summary.json").exists()
+    assert not (out / "normalized.json").exists() and not (out / "transcript.html").exists()
+
+
+def test_failed_force_whole_call_then_failed_chunk_leaves_no_summary_claiming_whole(tmp_path):
+    out = tmp_path / "out"
+    whole_file = tmp_path / "whole.mp3"
+    whole_file.write_bytes(b"ID3whole")
+    whole = [Part(0, 0.0, 1200.0, whole_file)]
+    chunks = make_parts(tmp_path, 2)
+    dg = CONTENDERS["deepgram-nova-3"]
+    ok, _ = counting_client([(200, {"results": {}})])
+    run_with_fallback(dg, whole, None, "k", [], out, ok, sleep=lambda s: None)
+    assert json.loads((out / "summary.json").read_text())["parts_mode"] == "whole"
+
+    def script(n, request):
+        return httpx.Response(504 if n == 1 else (200 if n == 2 else 400), json={"results": {}})
+
+    client, _ = scripted_client(script)
+    with pytest.raises(ApiError):
+        run_with_fallback(dg, whole, chunks, "k", [], out, client, force=True, sleep=lambda s: None)
+
+    assert not (out / "summary.json").exists()
+
+
+def test_load_verified_raws_returns_raws_in_part_order(tmp_path):
+    out = tmp_path / "out"
+    client, _ = counting_client([(200, {"text": "hi"})])
+    parts = make_parts(tmp_path)
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
+    assert load_verified_raws(CONTENDERS["whisper-1"], parts, "chunks", out / "raw") == [{"text": "hi"}] * 2
+
+
+def test_load_verified_raws_refuses_the_wrong_mode(tmp_path):
+    out = tmp_path / "out"
+    client, _ = counting_client([(200, {"text": "hi"})])
+    parts = make_parts(tmp_path, 1)
+    run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
+    with pytest.raises(StaleRawError, match="part-000"):
+        load_verified_raws(CONTENDERS["whisper-1"], parts, "whole", out / "raw")

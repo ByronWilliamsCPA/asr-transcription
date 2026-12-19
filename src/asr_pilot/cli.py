@@ -20,7 +20,7 @@ from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
 from .report import build_report
-from .runner import run_with_fallback
+from .runner import load_verified_raws, run_with_fallback
 from .vendors import TIMEOUT, ApiError
 
 
@@ -138,7 +138,7 @@ def cmd_build(args) -> int:
         try:
             mode = json.loads((out / "summary.json").read_text())["parts_mode"]
             parts = load_parts(root / "audio", mode, args.smoke)
-            raws = [json.loads((out / "raw" / f"part-{p.index:03d}.json").read_text()) for p in parts]
+            raws = load_verified_raws(c, parts, mode, out / "raw")
             transcript = normalize(c, list(zip(parts, raws)))
             (out / "normalized.json").write_text(json.dumps(transcript.to_dict(), indent=2))
             # A rewritten page invalidates any audit of the old one; drop it so the report cannot show it.
