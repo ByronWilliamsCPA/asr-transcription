@@ -10,6 +10,8 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .schema import JSON
+
 
 @dataclass(frozen=True)
 class Part:
@@ -23,7 +25,7 @@ _SILENCE_START = re.compile(r"silence_start:\s*(-?[\d.]+)")
 _SILENCE_END = re.compile(r"silence_end:\s*(-?[\d.]+)")
 
 
-def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, check=True, capture_output=True, text=True)
 
 
@@ -129,7 +131,7 @@ def _verify_original(source: Path, original: Path, prep_json: Path) -> tuple[int
     return recorded.get("source_size", original.stat().st_size), recorded["source_sha256"]
 
 
-def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds: float = 300.0) -> dict:
+def prepare(source: Path, audio_dir: Path, target: float = 600.0, smoke_seconds: float = 300.0) -> JSON:
     audio_dir.mkdir(parents=True, exist_ok=True)
     original = audio_dir / "original.mp3"
     source_size, source_sha256 = _verify_original(source, original, audio_dir / "prep.json")

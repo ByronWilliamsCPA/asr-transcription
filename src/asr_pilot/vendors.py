@@ -10,6 +10,7 @@ import httpx
 
 from .audio import Part
 from .contenders import Contender
+from .schema import JSON
 
 OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions"
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
@@ -41,7 +42,7 @@ class ApiError(RuntimeError):
         self.body = body
 
 
-def _check(response: httpx.Response) -> dict:
+def _check(response: httpx.Response) -> JSON:
     """Return the JSON object body, or raise ApiError for HTTP errors and error-shaped 200 bodies."""
     if response.status_code >= 400:
         raise ApiError(response.status_code, response.text[:BODY_CAP])
@@ -65,10 +66,10 @@ def _b64(part: Part) -> str:
     return base64.b64encode(part.path.read_bytes()).decode()
 
 
-def openai_form(c: Contender, hints: list[str]) -> dict:
+def openai_form(c: Contender, hints: list[str]) -> JSON:
     # Verified in the Task 8 smoke run: OpenAI accepts "keywords[]" and "timestamp_granularities[]".
     # gpt-transcribe supports response_format "json" only, so it returns text without timestamps.
-    data: dict = {"model": c.model}
+    data: JSON = {"model": c.model}
     if c.model == "whisper-1":
         data.update({"response_format": "verbose_json", "timestamp_granularities[]": "segment", "language": "en"})
         if hints:
@@ -85,7 +86,7 @@ def openai_form(c: Contender, hints: list[str]) -> dict:
     return data
 
 
-def call_openai(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+def call_openai(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     with part.path.open("rb") as fh:
         response = client.post(
             OPENAI_URL,
@@ -96,14 +97,18 @@ def call_openai(client: httpx.Client, key: str, c: Contender, part: Part, hints:
     return _check(response)
 
 
-def deepgram_params(hints: list[str]) -> list[tuple[str, str]]:
+# httpx types a params list as list[tuple[str, PrimitiveData]]; list is invariant, so match it exactly.
+QueryItem = tuple[str, str | int | float | bool | None]
+
+
+def deepgram_params(hints: list[str]) -> list[QueryItem]:
     # Verified in the Task 8 smoke run: Nova-3 accepts repeated "keyterm" params and these flags.
-    params = [("model", "nova-3"), ("smart_format", "true"), ("punctuate", "true"), ("diarize", "true"),
+    params: list[QueryItem] = [("model", "nova-3"), ("smart_format", "true"), ("punctuate", "true"), ("diarize", "true"),
               ("utterances", "true"), ("paragraphs", "true"), ("language", "en")]
     return params + [("keyterm", h) for h in hints]
 
 
-def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     # Verified in the Task 9 full run (2026-12-17): the whole 7224 s file (43.3 MB) was accepted in one
     # request and answered in 17 s with no 504, so summary.json shows fallback false. The chunk fallback in
     # runner.py stays as a safety net for other files.
@@ -116,13 +121,13 @@ def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hint
     return _check(response)
 
 
-def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     # The OpenRouter API reference (checked 2026-12-17) confirms these JSON field names:
     # input_audio{data,format}, diarize (needs verbose_json), keyterms, timestamp_granularities.
     # There is no "diarization" field in the reference schema.
     # #ASSUME: a live request with these fields is accepted. #VERIFY: not run yet, every OpenRouter
     # call returned HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
-    body: dict = {
+    body: JSON = {
         "model": c.model,
         "language": "en",
         "response_format": "verbose_json",
@@ -136,7 +141,7 @@ def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part
     return _check(response)
 
 
-def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> dict:
+def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     # The OpenRouter audio docs (checked 2026-12-17) show type "input_audio" with input_audio{data,format}
     # for the Responses API, "mp3" for MP3. #ASSUME: Gemini accepts it with an input_text item.
     # #VERIFY: not run yet, HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
@@ -155,7 +160,7 @@ def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part
     return _check(response)
 
 
-CALLERS: dict[str, Callable[..., dict]] = {
+CALLERS: dict[str, Callable[..., JSON]] = {
     "openai_transcriptions": call_openai,
     "deepgram_listen": call_deepgram,
     "openrouter_stt": call_openrouter_stt,
@@ -163,8 +168,8 @@ CALLERS: dict[str, Callable[..., dict]] = {
 }
 
 
-def with_retries(fn: Callable[[], dict], sleep: Callable[[float], None] = time.sleep,
-                 delays: tuple[float, ...] = (2, 8, 30)) -> dict:
+def with_retries(fn: Callable[[], JSON], sleep: Callable[[float], None] = time.sleep,
+                 delays: tuple[float, ...] = (2, 8, 30)) -> JSON:
     for attempt in range(len(delays) + 1):
         try:
             return fn()
