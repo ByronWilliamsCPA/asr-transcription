@@ -5,6 +5,9 @@ import pytest
 from asr_pilot.audio import Part
 from asr_pilot.contenders import CONTENDERS
 from asr_pilot.normalize import (
+    ELEVENLABS_NO_WORDS_NOTE,
+    SPEECH_GAP_BREAK_SECONDS,
+    SPEECH_MAX_SEGMENT_SECONDS,
     VendorResponseError,
     extract_response_text,
     from_deepgram,
@@ -63,10 +66,10 @@ def test_deepgram_without_utterances_falls_back_to_transcript():
 
 
 def test_openrouter_stt_segments_and_audio_event_cues():
+    # No speech words, so this is the fallback path: vendor segments plus the cue from words[].
     raw = {
         "segments": [{"start": 0.0, "end": 2.0, "text": "Hello there.", "speaker": "speaker_0"}],
-        "words": [{"word": "(applause)", "start": 2.1, "end": 2.9, "type": "audio_event"},
-                  {"word": "Hello", "start": 0.0, "end": 0.4, "type": "word"}],
+        "words": [{"word": "(applause)", "start": 2.1, "end": 2.9, "type": "audio_event"}],
     }
     segs = from_openrouter_stt(raw, part())
     assert Segment(0.0, 2.0, "Speaker 1", "Hello there.") in segs
@@ -378,3 +381,111 @@ def test_whisper_segments_are_timed_and_untimed_fallback_blocks_are_not():
 def test_elevenlabs_explicit_null_speaker_falls_back_to_speaker_label():
     raw = {"segments": [{"start": 0.0, "end": 1.0, "speaker": None, "speaker_label": "speaker_1", "text": "hi"}]}
     assert from_openrouter_stt(raw, part())[0].speaker == "Speaker 2"
+
+
+# --- ElevenLabs Scribe v2 via OpenRouter: segments are built from words[] ------------------------
+# Shaped like the real smoke response: a regular word has no "type" key, only an audio_event word does;
+# speaker is a zero-based int, speaker_label is "speaker_<n>", and segments[] is one entry for the whole
+# clip whose text repeats the sound cue.
+
+
+def _w(text, start, end, speaker, **extra):
+    return {"word": text, "start": start, "end": end, "speaker": speaker, "confidence": 1,
+            "speaker_label": f"speaker_{speaker}", **extra}
+
+
+def scribe_raw():
+    return {
+        "text": "Hello there. [clears throat] Welcome all. Yes. Thanks. Okay next. Back again.",
+        "segments": [{"id": 0, "start": 0, "end": 8.9,
+                      "text": "Hello there. [clears throat] Welcome all. Yes. Thanks. Okay next. Back again."}],
+        "words": [
+            _w("Hello", 0.0, 0.4, 0),
+            _w("there.", 0.5, 0.9, 0),
+            _w("[clears throat]", 1.0, 1.6, 0, type="audio_event"),
+            _w("Welcome", 1.7, 2.1, 0),
+            _w("all.", 2.2, 2.6, 0),
+            _w("Yes.", 3.0, 3.3, 1),  # speaker change
+            _w("Thanks.", 3.4, 3.8, 1),
+            _w("Okay", 7.0, 7.3, 1),  # same speaker after a 3.2 s silence
+            _w("next.", 7.4, 7.8, 1),
+            _w("Back", 8.0, 8.3, 0),
+            _w("again.", 8.4, 8.9, 0),
+        ],
+    }
+
+
+def test_scribe_words_group_by_speaker_break_on_gap_and_emit_the_cue_once():
+    assert from_openrouter_stt(scribe_raw(), part()) == [
+        Segment(0.0, 0.9, "Speaker 1", "Hello there."),
+        Segment(1.0, 1.6, None, "clears throat", "cue"),
+        Segment(1.7, 2.6, "Speaker 1", "Welcome all."),
+        Segment(3.0, 3.8, "Speaker 2", "Yes. Thanks."),
+        Segment(7.0, 7.8, "Speaker 2", "Okay next."),
+        Segment(8.0, 8.9, "Speaker 1", "Back again."),
+    ]
+
+
+def test_scribe_cue_is_not_duplicated_in_speech_text_and_has_no_double_spaces():
+    segs = from_openrouter_stt(scribe_raw(), part())
+    assert [s.text for s in segs if s.kind == "cue"] == ["clears throat"]
+    speech = [s.text for s in segs if s.kind == "speech"]
+    assert all("[" not in t and "clears" not in t and "  " not in t for t in speech)
+    assert not any(s.end - s.start > SPEECH_MAX_SEGMENT_SECONDS for s in segs)
+
+
+def test_scribe_gap_constant_is_what_breaks_a_same_speaker_run():
+    raw = {"words": [_w("one", 0.0, 0.5, 0),
+                     _w("two", 0.5 + SPEECH_GAP_BREAK_SECONDS - 0.01, 3.0, 0),
+                     _w("three", 3.0 + SPEECH_GAP_BREAK_SECONDS, 6.0, 0)]}
+    assert [s.text for s in from_openrouter_stt(raw, part())] == ["one two", "three"]
+
+
+def test_scribe_long_same_speaker_run_breaks_before_the_length_limit():
+    # 200 words of 0.5 s each with 0.5 s between them: 200 s of one speaker, no long silence.
+    raw = {"words": [_w(f"w{i}", i * 1.0, i * 1.0 + 0.5, 2) for i in range(200)]}
+    segs = from_openrouter_stt(raw, part())
+    assert len(segs) > 1
+    assert all(s.end - s.start <= SPEECH_MAX_SEGMENT_SECONDS and s.speaker == "Speaker 3" for s in segs)
+    assert " ".join(s.text for s in segs) == " ".join(f"w{i}" for i in range(200))
+
+
+def test_scribe_speaker_ids_are_zero_based_like_deepgram_and_label_is_the_fallback():
+    raw = {"words": [_w("a", 0.0, 0.2, 0),
+                     {"word": "b", "start": 0.3, "end": 0.5, "speaker": None, "speaker_label": "speaker_3"},
+                     {"word": "c", "start": 0.6, "end": 0.8}]}
+    assert [(s.speaker, s.text) for s in from_openrouter_stt(raw, part())] == [
+        ("Speaker 1", "a"), ("Speaker 4", "b"), (None, "c")]
+
+
+def test_scribe_strips_bracketed_tokens_and_treats_an_untyped_bracketed_word_as_a_cue():
+    raw = {"words": [_w("Right[laughs]", 0.0, 0.4, 0), _w("[pause]", 0.5, 0.8, 0), _w("so", 0.9, 1.1, 0)]}
+    assert from_openrouter_stt(raw, part()) == [
+        Segment(0.0, 0.4, "Speaker 1", "Right"),
+        Segment(0.5, 0.8, None, "pause", "cue"),
+        Segment(0.9, 1.1, "Speaker 1", "so"),
+    ]
+
+
+def test_scribe_words_get_the_part_offset_once():
+    segs = from_openrouter_stt(scribe_raw(), part(1, 600.0, 1200.0))
+    assert segs[0] == Segment(600.0, 600.9, "Speaker 1", "Hello there.")
+    assert segs[1] == Segment(601.0, 601.6, None, "clears throat", "cue")
+
+
+def test_scribe_without_words_falls_back_to_segments_and_notes_it_once():
+    notes: list[str] = []
+    for raw in ({"segments": [{"start": 0.0, "end": 2.0, "text": "Hello there.", "speaker": 0}]},
+                {"segments": [{"start": 0.0, "end": 2.0, "text": "Hello there.", "speaker": 0}], "words": []}):
+        assert from_openrouter_stt(raw, part(), notes) == [Segment(0.0, 2.0, "Speaker 1", "Hello there.")]
+    assert notes == [ELEVENLABS_NO_WORDS_NOTE]
+
+
+def test_scribe_fallback_without_a_notes_list_still_parses():
+    assert from_openrouter_stt({"text": "Only text."}, part(end=60.0)) == [
+        Segment(0.0, 60.0, None, "Only text.", timed=False)]
+
+
+def test_scribe_normalize_passes_notes_through():
+    t = normalize(CONTENDERS["elevenlabs-scribe-v2"], [(part(), {"segments": [{"start": 0, "end": 1, "text": "Hi."}]})])
+    assert ELEVENLABS_NO_WORDS_NOTE in t.notes
