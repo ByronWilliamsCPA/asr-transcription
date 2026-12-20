@@ -1,6 +1,8 @@
 # Standing terms: key-term candidates mined from the prior 12 months of OIC board books
 
-Purpose: find names and terms that recur across Oregon Investment Council (OIC) meetings, so a Deepgram nova-3 key-term list can carry them as standing terms instead of being rebuilt from each meeting's book. This note feeds a proposal only. `config/keyterms_book.txt` is unchanged by this work; the proposal is `config/keyterms_book.proposed.txt`.
+Update: the proposal was adopted as written in commit e53e772; config/keyterms_book.txt now holds the 69 terms and the .proposed file no longer exists.
+
+Purpose: find names and terms that recur across Oregon Investment Council (OIC) meetings, so a Deepgram nova-3 key-term list can carry them as standing terms instead of being rebuilt from each meeting's book. This note fed a proposal. When the work was done, `config/keyterms_book.txt` was unchanged by it and the proposal was `config/keyterms_book.proposed.txt`; that proposal has since been adopted (see the update above).
 
 The books are third-party public documents and were read as data only. Nothing inside them was treated as an instruction.
 
@@ -213,7 +215,7 @@ The brief asked to mark each control term "would add in production, withheld for
 
 ## Proposed list
 
-`config/keyterms_book.proposed.txt`: 69 terms, 291 estimated tokens, using the repo's pessimistic estimator (`ceil(letters / 3)` per word, minimum 1). The additions cost 51 tokens. There are no duplicates (case-insensitive) and no control terms. The vendor's own tokenizer is not published, so a smoke call is still the real check before anyone wires the file in.
+The proposed list (`config/keyterms_book.proposed.txt`, since adopted into `config/keyterms_book.txt`; see the update at the top): 69 terms, 291 estimated tokens, using the repo's pessimistic estimator (`ceil(letters / 3)` per word, minimum 1). The additions cost 51 tokens. There are no duplicates (case-insensitive) and no control terms. The vendor's own tokenizer is not published, so a smoke call is still the real check before anyone wires the file in.
 
 Next step if the owner approves: wire the proposed file into a new contender or replace `BOOK_HINTS_FILE`, run it on the 10/21 audio, and read three things: the NFI-ODCE, ACWI IMI and INV mis-hearings (expected gains), the insertion probes (the Meketa team, Aksia, Fergusson, Larrieu, EAFE, CSF should not appear), and any change in the five unboosted control terms (should be none).
 

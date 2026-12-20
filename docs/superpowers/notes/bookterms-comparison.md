@@ -13,8 +13,8 @@ Status: findings only. There is no ground truth for this meeting, so nothing her
 ## Headline
 
 - 65 changed passages out of 18373 baseline tokens; 18309 tokens aligned unchanged (99.65 percent). 64 baseline tokens and 67 book tokens sit inside changed passages.
-- 49 passages overlap an occurrence of a listed term (either side). 16 do not. Of those 16: 9 touch a rare token of a listed multiword name (Kane, Raneen, Elmer, Louise, spoken without the full name), 2 are a near miss of a listed term (`NFI Odyssey` to `NFI-ODCEY`), and 5 are unrelated to any listed term.
-- Reading by plain judgment (no ground truth): 42 of the 49 term passages replace a phonetically similar baseline word with the listed spelling (`SAFE` to `SAIF`, `Alborn` to `Albourne`, `IMV` to `INV`); 4 are ambiguous; 3 look suspicious or harmful (two lost `OPERF`, one `SEIU` to `SAIF`).
+- 49 passages overlap an occurrence of a listed term (either side). 16 do not. Tally convention: insertions are counted separately from listed-term passages. An insertion counts as term-involving only if the inserted token is itself a listed term (passage 8, `Lobdell`); it is not counted as touching an adjacent listed term. That gives 49 term-involving and 16 collateral. A stricter reading that counts the insertion `pub...` (passage 26), which sits directly before the unchanged `Private equity`, as touching `private equity` gives 50 and 15. Of those 16: 9 touch a rare token of a listed multiword name (Kane, Raneen, Elmer, Louise, spoken without the full name), 2 are a near miss of a listed term (`NFI Odyssey` to `NFI-ODCEY`), and 5 are unrelated to any listed term.
+- Reading by plain judgment (no ground truth): 42 of the 49 term passages replace a phonetically similar baseline word with the listed spelling (`SAFE` to `SAIF`, `Alborn` to `Albourne`, `IMV` to `INV`); 4 are ambiguous; 3 look wrong on reading the text (no audio or ground truth checked; two lost `OPERF`, one `SEIU` to `SAIF`).
 - Control terms (not boosted): all five identical, baseline vs book (see section e).
 - Same text length: 17860 Deepgram words in both runs, same duration covered, 17 speakers in both.
 
@@ -190,7 +190,7 @@ Judgment: likely real (same occurrence).
 
 ### SAIF: baseline 0, book 22
 
-Judgment: 20 of 22 replace a baseline `SAFE` (same sound, SAIF annual review context): likely real. Passage 60 (`safe stability` to `SAIF's ability`) is ambiguous. Passage 64 is suspicious: `SEIU Local five zero ...` became `SAIF Local five zero ...` (a union local; SEIU is the likelier word).
+Judgment: 20 of 22 replace a baseline `SAFE` (same sound, SAIF annual review context): likely real. Passage 60 (`safe stability` to `SAIF's ability`) is ambiguous. Passage 64 looks wrong on reading the text (no audio or ground truth checked): `SEIU Local five zero ...` became `SAIF Local five zero ...` (a union local; SEIU is the likelier word).
 
 | Time | Book (at most 12 words) | Baseline at the same place |
 |---|---|---|
@@ -261,7 +261,7 @@ Judgment: likely real: policy numbers `INV 1203`, `INV 1204`, `INV 1001`; baseli
 
 Terms present in both runs whose count rose by 1 or 2 (not zero in the baseline, so outside the strict probe):
 
-- `Lobdell` and `Ryan Lobdell`, 2 to 3 (passage 8, 00:06:24): the book run adds the word `Lobdell` ('over to Ryan Lobdell to take us'). This is a word the baseline does not have. The baseline has a 1.3 s gap between `Ryan` (383.5 s) and `to` (384.81 s), and the added word is timed at 384.17 s inside that gap, which supports it being spoken. Likely real, but it is an added word.
+- `Lobdell` and `Ryan Lobdell`, 2 to 3 (passage 8, 00:06:24): the book run adds the word `Lobdell` ('over to Ryan Lobdell to take us'). This is a word the baseline does not have. In the baseline, `Ryan` is one word spanning 383.50 to 385.02 s (about 1.5 s, overlapping the next word, `to`, which starts at 384.81 s). The book run's `Lobdell` is at 384.165 to 384.805 s, inside that stretch, which fits a word the baseline missed. Likely real, but it is an added word.
 - `Diversifying Strategies`, 7 to 9 (passages 9 and 16, 00:06:35 and 00:27:15): `Diverse Bank Strategies` to `Diversifying Strategies` is likely real. Passage 16 changes `the diversified strategies portfolio` to `the Diversifying Strategies portfolio`: both read as English, so this one is ambiguous.
 - `PERS`, 6 to 7 (passage 34, 01:30:27): `BRRS board` to `PERS board`, likely real.
 - `ACWI`, 1 to 2 (passage 29, 01:15:03): `MSCI equity` to `MSCI ACWI`, ambiguous (the sentence compares a public equity benchmark with MSCI something); listening needed.
@@ -289,16 +289,16 @@ Terms present in both runs whose count rose by 1 or 2 (not zero in the baseline,
 | 54 | 01:41:56 | replace | comp rates low. Yep. And Yeah. Please | comp rates low. Yeah. And Yeah. Please | unrelated to any listed term |
 | 61 | 01:53:13 | replace | Brandon and and Runeen have said. Yeah. | Brandon and and Raneen have said. Yeah. | name token of a listed full name |
 
-Reading: the 9 name-token changes (`Cain` to `Kane` twice, `Renee`/`Ronen`/`Runeen` to `Raneen` four times, `Ulmer` to `Elmer`, `Luis` to `Louise` twice) read as the same boost carrying over to the first or last name when the full name is not spoken; plausibly beneficial. The two `NFI Odyssey` passages are covered in section f. The 5 unrelated passages (ids 10, 19, 24, 26, 54) are small function-word or disfluency changes (`or` to `where`; `Caspar Miller` to `Caspar or Miller`; `where asked` to `where it asked`; `private equity` to `pub... Private equity`; `And Yeah` to `Yeah. And Yeah`). Neutral on the evidence available. Together they are the measured collateral from boosting: 5 passages, 5 tokens in an audio file of about 18,000 tokens.
+Reading: the 9 name-token changes (`Cain` to `Kane` twice, `Renee`/`Ronen`/`Runeen` to `Raneen` four times, `Ulmer` to `Elmer`, `Luis` to `Louise` twice) look like the listed full names carrying over to the first or last name when the full name is not spoken; on reading they look like improvements, but the cause is not established. The two `NFI Odyssey` passages are covered in section f. The 5 unrelated passages (ids 10, 19, 24, 26, 54) are small function-word or disfluency changes (`or` to `where`; `Caspar Miller` to `Caspar or Miller`; `where asked` to `where it asked`; `private equity` to `pub... Private equity`; `And Yeah` to `Yeah. And Yeah`). Neutral on the evidence available. These 5 are differences between the two runs whose cause is unknown: run-to-run variation was not measured and the runs were made on different days, so they are not attributed to the boost. They change 5 tokens in an audio file of about 18,000 tokens.
 
 ## Passages that overlap a listed term, by outcome
 
 - Likely beneficial (a phonetically similar baseline word becomes the listed spelling): 42 passages, mostly `SAFE` to `SAIF` (20), `Alborn` and variants to `Albourne` (5), the speaker names Wickizer, Deierling, Jalajel, McCreary and Akintore (8), `Tim Kane` (2), `INV` (3), `Diversifying Strategies` in passage 9 (1), and `PERS`, `NCREIF`, `Burgiss` (3).
 - Ambiguous: 4 passages: id 8 (the added `Lobdell`, leans real), id 16 (`diversified` to `Diversifying`), id 29 (`MSCI equity` to `MSCI ACWI`), id 60 (`safe stability` to `SAIF's ability`).
-- Suspicious or harmful: 3 passages.
-  - Id 64, 01:57:57: `with our union, SEIU Local five zero` became `SAIF Local five zero`. Likely a boost-induced error.
+- Look wrong on reading the text (no audio or ground truth checked): 3 passages.
+  - Id 64, 01:57:57: `with our union, SEIU Local five zero` became `SAIF Local five zero`. Differs from the baseline and looks wrong on reading the text.
   - Id 20, 00:43:48: baseline `of the overall OPERF portfolio` became `of the overall portfolio`; the listed word `OPERF` was dropped, and the timestamp of `portfolio` moved from 2629.01 s to 2628.45 s.
-  - Id 62, 01:53:38: baseline `I see OPERF performance` became `I see OPER performance`; a boosted term was split into a worse form.
+  - Id 62, 01:53:38: baseline `I see OPERF performance` became `I see OPER performance`; the listed term became a form that looks wrong on reading the text.
 
 ## e. Spot terms
 
@@ -358,7 +358,7 @@ Diarization is essentially unchanged: 17 speakers in both runs, 145 versus 144 s
 ## Limits
 
 - No ground truth. Judgments above come from reading both texts and the key-term list, not from listening to the audio. A listening pass over the 65 passages (about 65 short clips) would settle them.
-- One run per condition. Deepgram output can vary between identical calls; the baseline and book runs were made on different days (2026-12-17 and 2026-12-19) on the same model version, so some of the 16 non-term differences could be run-to-run variation rather than an effect of the key terms. A repeat of the baseline call would measure that; it was not made.
+- One run per condition. Deepgram output can vary between identical calls; the baseline and book runs were made on different days (2026-12-17 and 2026-12-19, local time, PST/UTC-8; Deepgram's own created timestamps are 2026-12-18T05:19Z for the baseline and 2026-12-19T23:02Z for the book run, in UTC) on the same model version, so some of the 16 non-term differences could be run-to-run variation rather than an effect of the key terms. A repeat of the baseline call would measure that; it was not made.
 - Passages that involve a listed term are identified by overlap with an exact token-sequence match, so a baseline mishearing of a term that the book run did not correct (for example `ACWI IMI`) is not counted as a term passage.
 - Fifteen of the 18 standing terms cannot be tested on this audio because nobody says them; they were an insertion probe, and none appeared in the book run.
 
