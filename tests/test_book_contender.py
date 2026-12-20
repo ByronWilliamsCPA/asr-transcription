@@ -26,8 +26,9 @@ BASE = CONTENDERS["deepgram-nova-3"]
 def test_book_contender_is_registered_after_the_original_six():
     ids = list(CONTENDERS)
     assert ids[6] == "deepgram-nova-3-book"
-    assert ids[7:] == ["elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native"]  # added after it
-    assert len(CONTENDERS) == 9
+    assert ids[7:] == ["elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native",
+                       "elevenlabs-scribe-v3-native-defaults"]  # added after it
+    assert len(CONTENDERS) == 10
 
 
 def test_book_contender_calls_deepgram_exactly_like_the_baseline():

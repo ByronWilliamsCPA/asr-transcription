@@ -296,3 +296,27 @@ def test_native_elevenlabs_run_records_field_names_and_response_info_never_the_k
     for f in out.rglob("*"):
         if f.is_file():
             assert key not in f.read_text(), f
+
+
+def test_defaults_contender_sidecar_lists_no_tag_audio_events_so_the_cache_tells_them_apart(tmp_path):
+    body = {"language_code": "eng", "text": "hi", "words": []}
+    seen = {}
+
+    def handler(request):
+        seen["body"] = request.content
+        return httpx.Response(200, json=body)
+
+    out = tmp_path / "out"
+    c = CONTENDERS["elevenlabs-scribe-v3-native-defaults"]
+    assert c.explicit_only is True and c.model == "scribe_v3"
+    parts = make_parts(tmp_path, 1)
+    run_contender(c, parts, "k", ["OPERF"], out, httpx.Client(transport=httpx.MockTransport(handler)),
+                  parts_mode="whole")
+    assert b"tag_audio_events" not in seen["body"]
+    meta = json.loads((out / "raw" / "part-000.meta.json").read_text())
+    assert meta["request_fields"] == ["diarize", "infer_speaker_names", "keyterms", "language_code", "model_id",
+                                      "timestamps_granularity"]
+    assert load_verified_raws(c, parts, "whole", out / "raw") == [body]
+    other = CONTENDERS["elevenlabs-scribe-v3-native"]  # same raw files, other request shape: stale
+    with pytest.raises(StaleRawError):
+        load_verified_raws(other, parts, "whole", out / "raw")

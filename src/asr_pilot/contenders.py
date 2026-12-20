@@ -31,6 +31,8 @@ class Contender:
     max_hints: int = MAX_HINTS
     # True: `run all` skips it, so a paid call needs its id typed (`build all` and `audit all` still cover it).
     explicit_only: bool = False
+    # ElevenLabs native only: False leaves the `tag_audio_events` field out of the request, so the vendor default applies.
+    tag_audio_events: bool = True
 
 
 _ALL = [
@@ -54,6 +56,11 @@ _ALL = [
               "whole", 0.20 / 60, explicit_only=True),
     Contender("elevenlabs-scribe-v2-native", "ElevenLabs Scribe v2 (native API)", "elevenlabs", "elevenlabs_stt", "scribe_v2",
               "whole", 0.20 / 60, explicit_only=True),
+    # Isolation experiment: identical to elevenlabs-scribe-v3-native except `tag_audio_events` is not sent
+    # (the OpenRouter request never sent it either, and returned `[clears throat]` audio events).
+    Contender("elevenlabs-scribe-v3-native-defaults", "ElevenLabs Scribe v3 (native API, vendor-default audio events)",
+              "elevenlabs", "elevenlabs_stt", "scribe_v3", "whole", 0.20 / 60, explicit_only=True,
+              tag_audio_events=False),
 ]
 
 CONTENDERS: dict[str, Contender] = {c.id: c for c in _ALL}
