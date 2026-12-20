@@ -1,7 +1,10 @@
+import hashlib
 import json
+import os
 import re
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -82,7 +85,10 @@ def make_diff(base_text: str, book_text: str, listed: set[str] = frozenset({"tea
     return {"note": "synthetic", "passages": passages}
 
 
-def build(base_text=BASE, book_text=BOOK, seed=1, agenda=()):
+SEED = 987654321987
+
+
+def build(base_text=BASE, book_text=BOOK, seed=SEED, agenda=()):
     diff = make_diff(base_text, book_text)
     return build_passages(diff, to_transcript(base_text, "b"), to_transcript(book_text, "k"), list(agenda), seed)
 
@@ -164,15 +170,6 @@ def test_each_version_shows_the_preceding_and_following_sentence():
         assert "today. He leads the fund." in text
 
 
-def test_a_change_inside_the_context_is_marked_as_belonging_to_another_passage():
-    passages, _ = build()
-    renee = next(p for p in passages if "Renee." in (p.a.changed, p.b.changed))
-    others = {text for v in (renee.a, renee.b) for kind, text in v.parts if kind == review.KIND_OTHER}
-    assert any("SAFE" in t for t in others) and any("SAIF" in t for t in others)
-    for v in (renee.a, renee.b):  # the passage under review is still the only bold one
-        assert [t for kind, t in v.parts if kind == review.KIND_CHANGED] in (["Renee."], ["Raneen."])
-
-
 def test_an_insertion_or_deletion_shows_a_gap_marker_and_says_so():
     passages, _ = build()
     gap = [v for p in passages for v in (p.a, p.b) if not v.changed]
@@ -195,16 +192,20 @@ def test_a_diff_that_does_not_match_the_transcripts_is_refused():
     diff = make_diff(BASE, BOOK)
     diff["passages"][0]["baseline_text"] = "something else"
     with pytest.raises(ReviewError, match="do not match the diff file"):
-        build_passages(diff, to_transcript(BASE, "b"), to_transcript(BOOK, "k"), [])
+        build_passages(diff, to_transcript(BASE, "b"), to_transcript(BOOK, "k"), [], 1)
     with pytest.raises(ReviewError, match="no passages"):
-        build_passages({"passages": []}, to_transcript(BASE, "b"), to_transcript(BOOK, "k"), [])
+        build_passages({"passages": []}, to_transcript(BASE, "b"), to_transcript(BOOK, "k"), [], 1)
 
 
-def test_agenda_item_is_shown_by_time_without_a_speaker_label():
-    passages, _ = build(agenda=[{"start": 0, "title": "1. Minutes"}, {"start": 8, "title": "2. Reports"}])
+def test_agenda_item_is_shown_as_a_number_only_never_the_title():
+    agenda = [{"start": 0, "title": "1. Confidential Minutes"}, {"start": 8, "title": "2. Quarterly SAIF Reports"}]
+    passages, _ = build(agenda=agenda)
     html = render_review_page(passages)
-    assert "Agenda item: 1. Minutes" in html and "Agenda item: 2. Reports" in html
+    assert "Agenda item 1" in html and "Agenda item 2" in html
+    for title_text in ("Confidential", "Minutes", "Quarterly", "Reports", "1. ", "2. "):
+        assert title_text not in html, title_text
     assert "Speaker 7" not in html
+    assert all("Confidential" not in p.agenda and "Reports" not in p.agenda for p in passages)
 
 
 # --- blinding ----------------------------------------------------------------------------------
@@ -233,7 +234,7 @@ def test_page_never_names_the_runs_or_the_mapping():
     low = html.lower()
     for word in ("baseline", "book", "nova-3", "deepgram", "speaker 7"):
         assert word not in low, word
-    assert str(review.REVIEW_SEED) not in html
+    assert "20261220" not in html and str(SEED) not in html
     parsed = collect(html)
     for k in key:
         assert all(k.a not in v and k.b not in v for _, v in parsed.attrs)
@@ -242,7 +243,7 @@ def test_page_never_names_the_runs_or_the_mapping():
 
 def test_ids_are_digests_not_diff_indexes():
     passages, key = build()
-    assert {p.id for p in passages} == {review.opaque_id(1, k.diff_id) for k in key}
+    assert {p.id for p in passages} == {review.opaque_id(SEED, k.diff_id) for k in key}
 
 
 # --- accessibility and marking -----------------------------------------------------------------
@@ -265,7 +266,7 @@ def test_page_structure_and_controls():
     assert html.startswith("<!DOCTYPE html>") and '<html lang="en">' in html
     assert html.count("<h1>") == 1 and "<title>Review of changed passages" in html
     assert 'class="skip" href="#passages"' in html and "<main " in html and "<header>" in html and "<footer>" in html
-    assert 'aria-live="polite"' in html and "<noscript>" in html
+    assert 'aria-live", "polite"' in html and 'id="progress" aria-live' not in html and "<noscript>" in html
     assert "saving your answers, the download button" in html
     for label in ("Version A is right", "Version B is right", "Both are wrong (type the correct wording below)",
                   "Both are acceptable", "Cannot tell from the audio", "Correct wording or note (optional)",
@@ -313,15 +314,15 @@ def test_csp_has_no_external_origin_and_matches_the_inline_script_and_style():
 def test_write_review_adds_only_the_page_and_key_and_is_reproducible(tmp_path):
     run, base = write_run(tmp_path)
     before = {f: f.read_bytes() for d in (run, base) for f in d.iterdir()}
-    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 0
     assert {f.name for f in run.iterdir()} - {f.name for f in before if f.parent == run} == {
         "review.html", "review-key.json"}
     assert all(f.read_bytes() == data for f, data in before.items())
     first = (run / "review.html").read_bytes(), (run / "review-key.json").read_bytes()
-    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 0
     assert first == ((run / "review.html").read_bytes(), (run / "review-key.json").read_bytes())
     key = json.loads((run / "review-key.json").read_text())
-    assert key["seed"] == review.REVIEW_SEED
+    assert key["seed"] == 11
     assert key["runs"] == {"baseline": "deepgram-nova-3", "book": "deepgram-nova-3-book"}
 
 
@@ -337,7 +338,7 @@ def test_review_page_refuses_to_replace_a_key_for_a_different_page(tmp_path, cap
 
 
 def test_review_page_reports_missing_inputs_without_a_traceback(tmp_path, capsys):
-    assert main(["--root", str(tmp_path), "review-page"]) == 1
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 1
     assert "FAILED" in capsys.readouterr().err
 
 
@@ -406,7 +407,7 @@ def test_tally_output_states_the_limits_and_computes_no_percentage(tmp_path):
 
 def test_review_tally_cli_refuses_a_stale_hash_and_reads_the_default_key(tmp_path, capsys):
     run, _ = write_run(tmp_path)
-    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 0
     key = json.loads((run / "review-key.json").read_text())
     good = {"format": review.ANSWERS_FORMAT, "page_hash": key["page_hash"],
             "answers": [{"id": key["passages"][0]["id"], "verdict": "a", "note": "", "answered_at": "t"}]}
@@ -432,7 +433,7 @@ def test_real_data_count_balance_and_no_mapping_in_the_markup():
     def load(contender):
         return Transcript.from_dict(json.loads((REAL_RUN / contender / "normalized.json").read_text()))
 
-    passages, key = build_passages(diff, load("deepgram-nova-3"), load("deepgram-nova-3-book"), [], review.REVIEW_SEED)
+    passages, key = build_passages(diff, load("deepgram-nova-3"), load("deepgram-nova-3-book"), [], SEED)
     assert len(passages) == len(diff["passages"]) == 65
     assert sum(1 for k in key if k.group == GROUP_LISTED) == 49
     assert sum(1 for k in key if k.group == GROUP_OTHER) == 16
@@ -446,3 +447,433 @@ def test_real_data_count_balance_and_no_mapping_in_the_markup():
     for _, value in parsed.attrs:  # transcript words may say "book"; no attribute may
         assert not re.search(r"baseline|book|nova-3|deepgram", value, re.I), value
     assert not re.search(r"Speaker \d", " ".join(parsed.text))
+
+
+# --- fix round 1: shared context (C-1) -----------------------------------------------------------
+
+_ARTICLE = re.compile(r'<article class="passage" id="(r[0-9a-f]+)".*?</article>', re.S)
+_VERSION = re.compile(r'<div class="version"[^>]*>\s*<h4[^>]*>Version ([AB])</h4>\s*<p>(.*?)</p>\s*'
+                      r'<p class="chgd">(.*?)</p>', re.S)
+_MARK = re.compile(r'<mark class="chg">.*?</mark>', re.S)
+
+
+def version_html(html: str) -> dict[str, dict[str, tuple[str, str]]]:
+    """passage id -> {"A": (paragraph html, changed-words line), "B": (...)}, read from the page itself."""
+    out: dict[str, dict[str, tuple[str, str]]] = {}
+    for article in _ARTICLE.finditer(html):
+        found = {m.group(1): (m.group(2), m.group(3)) for m in _VERSION.finditer(article.group(0))}
+        assert set(found) == {"A", "B"}, article.group(1)
+        out[article.group(1)] = found
+    return out
+
+
+def outside_marks(paragraph: str) -> str:
+    """The paragraph with every marked span replaced by one token, so only the unmarked part remains."""
+    return _MARK.sub("<MARKED>", paragraph)
+
+
+def assert_identical_outside_marks(html: str, expected_passages: int) -> None:
+    pairs = version_html(html)
+    assert len(pairs) == expected_passages
+    for pid, versions in pairs.items():
+        a, b = versions["A"][0], versions["B"][0]
+        assert a.count('<mark class="chg">') == b.count('<mark class="chg">') == 1, pid
+        assert outside_marks(a) == outside_marks(b), pid
+
+
+# A context that is hostile to blinding: case-only and punctuation-only differences (never passages),
+# a word split differently, a zero-token word, a neighbouring changed passage, an insert and a delete.
+HARD_BASE = ("Alpha opened the meeting. The state accident insurance fund was discussed. Then the board met, "
+             "and the well-known plan was read. Next item is the SAFE report. Thanks, Renee. We went on & on "
+             "about private equity. Then Cain spoke. The NFI Odyssey fund did well. Strategies were reviewed "
+             "at length. Done soon. Any more? None yet. Thank you all.")
+HARD_BOOK = ("Alpha opened the meeting. The State Accident Insurance Fund was discussed. Then the Board met; "
+             "and the well known plan was read. Next item is the SAIF report. Thanks, Raneen. We went on on "
+             "about Private Equity. Then Kane spoke. The NFI-ODCEY fund did well. Strategies were reviewed "
+             "at length. Done soon, really. Any more? None yet. Thank you all.")
+
+
+def test_versions_are_identical_outside_the_marked_span_on_a_hostile_fixture():
+    for seed in (1, 2, 3):
+        passages, _ = build(HARD_BASE, HARD_BOOK, seed)
+        assert len(passages) >= 5
+        assert_identical_outside_marks(render_review_page(passages), len(passages))
+        for p in passages:  # the same invariant on the model, not only on the rendered text
+            assert [x for x in p.a.parts if x[0] not in ("chg", "gap")] == \
+                   [x for x in p.b.parts if x[0] not in ("chg", "gap")]
+
+
+def test_versions_are_identical_outside_the_marked_span_on_the_basic_fixture():
+    passages, _ = build()
+    assert_identical_outside_marks(render_review_page(passages), len(passages))
+
+
+def test_a_case_only_difference_in_the_context_leaks_nothing():
+    base = ("Intro sentence here. The state accident insurance fund met on the board. We heard team Kane today. "
+            "Closing sentence here.")
+    book = ("Intro sentence here. The State Accident Insurance Fund met on the Board. We heard Tim Kane today. "
+            "Closing sentence here.")
+    passages, _ = build(base, book)
+    assert len(passages) == 1, "case-only differences must not become passages"
+    html = render_review_page(passages)
+    assert_identical_outside_marks(html, 1)
+    for spelling in ("state accident", "State Accident", "insurance fund", "Insurance Fund", "the board", "the Board"):
+        assert spelling not in html, spelling
+    assert "[ ... ]" in html  # the differing words are replaced by one neutral placeholder
+    assert "words that differ between the versions" in html
+    a, b = (x.parts for x in (passages[0].a, passages[0].b))
+    assert [t for k, t in a if k == "plain"] == [t for k, t in b if k == "plain"]
+
+
+def test_a_neighbouring_changed_passage_is_rendered_identically_in_both_versions():
+    passages, _ = build()
+    html = render_review_page(passages)
+    pairs = version_html(html)
+    renee = next(p for p in passages if "Renee." in (p.a.changed, p.b.changed))
+    safe_number = next(p.number for p in passages if "SAFE" in (p.a.changed, p.b.changed))
+    a_html, b_html = pairs[renee.id]["A"][0], pairs[renee.id]["B"][0]
+    assert outside_marks(a_html) == outside_marks(b_html)
+    for text in (a_html, b_html):
+        assert "SAFE" not in outside_marks(text) and "SAIF" not in outside_marks(text)
+        assert f"see passage {safe_number}" in text
+    masks_a = [(k, t) for k, t in renee.a.parts if k == review.KIND_MASK]
+    masks_b = [(k, t) for k, t in renee.b.parts if k == review.KIND_MASK]
+    assert masks_a == masks_b and masks_a, "the neighbour is one placeholder, the same in both versions"
+
+
+def test_an_insertion_next_to_the_passage_is_a_placeholder_in_both_versions():
+    base = "One two three. Four five six seven eight. Nine ten eleven."
+    book = "One two three. Four five extra six seven eights. Nine ten eleven."
+    passages, _ = build(base, book)
+    assert len(passages) == 2
+    html = render_review_page(passages)
+    assert_identical_outside_marks(html, 2)
+    assert html.count("see passage ") >= 2
+
+
+def test_the_word_a_changed_token_sits_in_is_marked_whole_in_both_versions():
+    base = "Intro sentence here. The NFI Odyssey fund did well. Closing sentence here."
+    book = "Intro sentence here. The NFI-ODCEY fund did well. Closing sentence here."
+    passages, key = build(base, book)
+    assert len(passages) == 1
+    changed = dict(zip((key[0].a, key[0].b), (passages[0].a.changed, passages[0].b.changed), strict=True))
+    assert changed == {RUN_BASELINE: "NFI Odyssey", RUN_BOOK: "NFI-ODCEY"}
+    assert_identical_outside_marks(render_review_page(passages), 1)
+
+
+def test_the_build_refuses_transcripts_that_disagree_outside_the_changed_passages():
+    diff = make_diff(BASE, BOOK)
+    bad_book = BOOK.replace("pacing", "tempo")
+    with pytest.raises(ReviewError, match="outside the changed passages"):
+        build_passages(diff, to_transcript(BASE, "b"), to_transcript(bad_book, "k"), [], 1)
+
+
+def test_page_explains_the_placeholder_and_no_longer_promises_more_than_it_does():
+    passages, _ = build(HARD_BASE, HARD_BOOK)
+    html = render_review_page(passages)
+    assert "Words that differ between the two versions are" not in html
+    assert "[ ... ]" in html and "identical in both versions" in html
+    assert "bold and underlined" in html and "whole word" in html
+    assert "dotted" not in html and "nearby passage" not in html
+    assert 'class="oth"' not in html
+
+
+@pytest.mark.skipif(not REAL.exists(), reason="results/ is gitignored and absent")
+def test_real_data_versions_are_identical_outside_the_marked_span():
+    diff = json.loads(REAL.read_text())
+
+    def load(contender):
+        return Transcript.from_dict(json.loads((REAL_RUN / contender / "normalized.json").read_text()))
+
+    for seed in (5, 6):
+        passages, _ = build_passages(diff, load("deepgram-nova-3"), load("deepgram-nova-3-book"), [], seed)
+        assert_identical_outside_marks(render_review_page(passages), 65)
+
+
+# --- fix round 1: opaque ids and the hash (I-4) --------------------------------------------------
+
+def test_ids_are_not_the_diff_index_not_ordered_by_it_and_not_derived_from_the_text():
+    diff = make_diff(BASE, BOOK)
+    by_diff = {p["id"]: p for p in diff["passages"]}
+    for seed in (SEED, 4, 77):
+        _, key = build(seed=seed)
+        entries = sorted(key, key=lambda k: k.diff_id)
+        ids = [k.id for k in entries]
+        assert len(ids) >= 5
+        for k in entries:
+            n = k.diff_id
+            simple = {f"r{n:08x}", f"r{n}", f"r{n:x}", f"r{n:02x}", f"r{n:08d}", f"r{n:04x}"}
+            assert k.id not in simple
+            src = by_diff[n]
+            for text in (src["baseline_text"], src["book_text"], str(n), k.time, f"{src['start']}"):
+                for algo in (hashlib.sha256, hashlib.sha1, hashlib.md5):  # noqa: S324 - a probe, not security use
+                    assert k.id != "r" + algo(text.encode()).hexdigest()[:8], (text, algo)
+        assert ids != sorted(ids) and ids != sorted(ids, reverse=True), "ids must not be monotonic in the diff index"
+        by_time = [k.id for k in sorted(key, key=lambda k: (by_diff[k.diff_id]["start"], k.diff_id))]
+        assert by_time != sorted(by_time) and by_time != sorted(by_time, reverse=True)
+
+
+def test_page_hash_changes_when_the_a_b_assignment_of_any_passage_changes():
+    passages, _ = build()
+    base_hash = page_hash(passages)
+    for i, p in enumerate(passages):
+        swapped = list(passages)
+        swapped[i] = replace(p, a=p.b, b=p.a)
+        assert page_hash(swapped) != base_hash, f"swapping A and B of passage {i} did not change the hash"
+
+
+def test_page_hash_changes_when_any_displayed_text_changes():
+    passages, _ = build()
+    base_hash = page_hash(passages)
+    for i, p in enumerate(passages):
+        for side in ("a", "b"):
+            version = getattr(p, side)
+            kind, text = version.parts[0]
+            edited = replace(version, parts=((kind, text + "x"), *version.parts[1:]))
+            changed = list(passages)
+            changed[i] = replace(p, **{side: edited})
+            assert page_hash(changed) != base_hash
+    assert page_hash(list(passages)) == base_hash
+    assert page_hash([replace(passages[0], seconds=passages[0].seconds + 1), *passages[1:]]) != base_hash
+
+
+# --- fix round 1: seed (I-2) ---------------------------------------------------------------------
+
+def test_the_default_seed_is_random_per_build_and_is_stored_only_in_the_key(tmp_path):
+    seeds = set()
+    for i in range(3):
+        run, _ = write_run(tmp_path / str(i))
+        assert main(["--root", str(tmp_path / str(i)), "review-page"]) == 0
+        key = json.loads((run / "review-key.json").read_text())
+        html = (run / "review.html").read_text()
+        seeds.add(key["seed"])
+        assert key["seed"] != 20261220 and key["seed"] > 2**40, "a public constant or a small guessable seed"
+        assert str(key["seed"]) not in html and "20261220" not in html
+    assert len(seeds) == 3
+    assert not hasattr(review, "REVIEW_SEED")
+
+
+def test_rebuilding_the_same_passages_reuses_the_stored_seed(tmp_path):
+    run, _ = write_run(tmp_path)
+    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    first = (run / "review.html").read_bytes(), (run / "review-key.json").read_bytes()
+    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    assert first == ((run / "review.html").read_bytes(), (run / "review-key.json").read_bytes())
+
+
+def test_a_changed_passage_set_is_refused_without_replace_and_gets_a_fresh_seed_with_it(tmp_path, capsys):
+    run, _ = write_run(tmp_path)
+    assert main(["--root", str(tmp_path), "review-page"]) == 0
+    old_seed = json.loads((run / "review-key.json").read_text())["seed"]
+    other_book = BOOK.replace("Thank you all, again.", "Thank you all, again and again.")
+    (run / "normalized.json").write_text(json.dumps(to_transcript(other_book, "k").to_dict()))
+    (run / "diff-vs-baseline.json").write_text(json.dumps(make_diff(BASE, other_book)))
+    old = (run / "review-key.json").read_bytes()
+    assert main(["--root", str(tmp_path), "review-page"]) == 1
+    assert "different page" in capsys.readouterr().err and (run / "review-key.json").read_bytes() == old
+    assert main(["--root", str(tmp_path), "review-page", "--replace"]) == 0
+    assert json.loads((run / "review-key.json").read_text())["seed"] != old_seed
+
+
+def test_an_explicit_seed_is_stored_and_reproducible(tmp_path):
+    run, _ = write_run(tmp_path)
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "424242"]) == 0
+    assert json.loads((run / "review-key.json").read_text())["seed"] == 424242
+
+
+# --- fix round 1: wording (I-1, spot terms) -------------------------------------------------------
+
+def test_tally_says_the_baseline_had_the_standing_key_terms_and_qualifies_the_spot_terms():
+    out = review.format_tally(tally(answers([(1, "a", "")]), synthetic_key()))
+    assert "no key terms" not in out
+    assert "7 standing key terms" in out and "69-term board-book list" in out
+    assert "16 of the 21 held-out spot terms" in out
+    assert "12 as listed terms, 4 as surnames inside listed full names" in out
+
+
+def test_the_page_module_and_cli_never_call_the_baseline_keyless():
+    for path in (Path(review.__file__), Path(review.__file__).with_name("cli.py")):
+        text = path.read_text().lower()
+        assert "(no key term" not in text and "no key terms)" not in text, path.name
+    assert "no key terms" not in Path(review.__file__).read_text().lower()
+
+
+# --- fix round 1: tally never tracebacks (M-1, M-2, M-3) ------------------------------------------
+
+def run_tally(tmp_path, capsys, answers_bytes: bytes, key=None):
+    key_path, ans_path = tmp_path / "k.json", tmp_path / "a.json"
+    key_path.write_text(json.dumps(synthetic_key() if key is None else key))
+    ans_path.write_bytes(answers_bytes)
+    code = main(["--root", str(tmp_path), "review-tally", str(ans_path), "--key", str(key_path)])
+    return code, capsys.readouterr()
+
+
+def _one(**item):
+    return answers([(1, "a", "")]) | {"answers": [item]}
+
+
+HOSTILE = {
+    "unhashable id": _one(id=["x"], verdict="a", note=""),
+    "dict id": _one(id={"x": 1}, verdict="a"),
+    "int id": _one(id=5, verdict="a"),
+    "falsy verdict 0": _one(id="r00000001", verdict=0),
+    "falsy verdict false": _one(id="r00000001", verdict=False),
+    "list verdict": _one(id="r00000001", verdict=[]),
+    "dict verdict": _one(id="r00000001", verdict={"a": 1}),
+    "numeric note": _one(id="r00000001", verdict="a", note=5),
+    "list note": _one(id="r00000001", verdict="a", note=["x"]),
+    "extra item key": _one(id="r00000001", verdict="a", mapping="book"),
+    "extra top key": answers([(1, "a", "")]) | {"seed": 5},
+    "answers not a list": answers([(1, "a", "")]) | {"answers": {"id": 1}},
+    "answers null": answers([(1, "a", "")]) | {"answers": None},
+    "item not a dict": answers([(1, "a", "")]) | {"answers": ["r00000001"]},
+    "id not in key": answers([(99, "a", "")]),
+    "hash is a list": answers([(1, "a", "")]) | {"page_hash": ["h1"]},
+    "format is a list": answers([(1, "a", "")]) | {"format": []},
+    "unknown verdict": answers([(1, "BOOK", "")]),
+    "top level list": [1, 2],
+    "top level string": "x",
+    "top level number": 5,
+    "top level null": None,
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_review_tally_prints_a_short_error_and_exits_nonzero_on_hostile_answers(tmp_path, capsys, name):
+    code, out = run_tally(tmp_path, capsys, json.dumps(HOSTILE[name]).encode())
+    assert code != 0 and "Traceback" not in out.err and out.out == ""
+    assert out.err.startswith("review-tally:") and len(out.err) < 400
+
+
+@pytest.mark.parametrize("payload", [b"\xff\xfe\x00not utf8\x80", b"", b"{", b"[" * 100000, b"\x00" * 10,
+                                     b'{"format": "asr-review-answers-v1", "answers": "\\ud800"}'])
+def test_review_tally_survives_garbage_and_non_utf8_files(tmp_path, capsys, payload):
+    code, out = run_tally(tmp_path, capsys, payload)
+    assert code != 0 and "Traceback" not in out.err and out.err.startswith("review-tally:")
+
+
+def test_review_tally_refuses_a_huge_answers_file_without_reading_it_all(tmp_path, capsys):
+    code, out = run_tally(tmp_path, capsys, b" " * (review.MAX_JSON_BYTES + 1))
+    assert code != 0 and "too large" in out.err
+
+
+def _entry(**kw):
+    return {"id": "r1", "group": GROUP_LISTED, "time": "t", "a": RUN_BOOK, "b": RUN_BASELINE} | kw
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda k: k | {"passages": {"a": 1}},
+    lambda k: k | {"passages": [1, 2]},
+    lambda k: k | {"passages": [_entry(a="BOOK")]},
+    lambda k: k | {"passages": [_entry(b=RUN_BOOK)]},
+    lambda k: k | {"passages": [_entry(group="nonsense")]},
+    lambda k: k | {"passages": [_entry(id=["r1"])]},
+    lambda k: k | {"passages": k["passages"] + [k["passages"][0]]},
+    lambda k: k | {"runs": ["x"]},
+    lambda k: k | {"page_hash": 5},
+])
+def test_review_tally_validates_the_key_file(tmp_path, capsys, mutate):
+    good = json.dumps(answers([(1, "a", "")])).encode()
+    code, out = run_tally(tmp_path, capsys, good, key=mutate(synthetic_key()))
+    assert code != 0 and "Traceback" not in out.err and out.err.startswith("review-tally:")
+
+
+def test_review_tally_rejects_a_key_that_is_a_json_list_and_a_missing_file(tmp_path, capsys):
+    code, out = run_tally(tmp_path, capsys, json.dumps(answers([(1, "a", "")])).encode(), key=[1])
+    assert code != 0 and "Traceback" not in out.err
+    code = main(["--root", str(tmp_path), "review-tally", str(tmp_path / "nope.json"),
+                 "--key", str(tmp_path / "nokey")])
+    assert code != 0 and "Traceback" not in capsys.readouterr().err
+
+
+def test_review_page_does_not_traceback_on_a_key_file_that_is_a_json_list(tmp_path, capsys):
+    run, _ = write_run(tmp_path)
+    (run / "review-key.json").write_text("[1, 2]")
+    assert main(["--root", str(tmp_path), "review-page"]) == 1
+    err = capsys.readouterr().err
+    assert "FAILED" in err and "Traceback" not in err
+
+
+def test_control_characters_in_notes_never_reach_the_terminal(tmp_path, capsys):
+    evil = "\x1b[31mred\x1b[0m \x1b]0;pwned\x07 bell\x07 \x9b31m c1\x85 nul\x00 del\x7f lone\ud800 bidi\u202e!"
+    payload = json.dumps(answers([(1, "a", evil)])).encode()
+    code, out = run_tally(tmp_path, capsys, payload)
+    assert code == 0
+    for ch in out.out:
+        assert ch == "\n" or (ord(ch) >= 0x20 and not 0x7F <= ord(ch) <= 0x9F), hex(ord(ch))
+    assert "\u202e" not in out.out and "red" in out.out and "pwned" in out.out
+
+
+def test_a_very_long_note_is_cut_in_the_printout(tmp_path, capsys):
+    code, out = run_tally(tmp_path, capsys, json.dumps(answers([(1, "a", "x" * 100000)])).encode())
+    assert code == 0 and len(out.out) < 5000
+
+
+def test_verdicts_and_key_values_are_checked_against_the_allowed_sets():
+    key = synthetic_key()
+    for bad in (0, False, [], {}, "A", "book", " a"):
+        with pytest.raises(ReviewError):
+            tally(answers([(1, "a", "")]) | {"answers": [{"id": "r00000001", "verdict": bad}]}, key)
+    key["passages"][0]["a"] = "BOOK"
+    with pytest.raises(ReviewError, match="key"):
+        tally(answers([(1, "a", "")]), key)
+
+
+# --- fix round 1: markup and script (M-6, M-7) ---------------------------------------------------
+
+def test_version_groups_are_not_landmarks_and_the_script_builds_no_selector_from_stored_values():
+    passages, _ = build()
+    html = render_review_page(passages)
+    assert '<section class="version"' not in html
+    assert html.count('role="group"') == 2 * len(passages)
+    assert all(f'aria-labelledby="{p.id}-a"' in html and f'aria-labelledby="{p.id}-b"' in html for p in passages)
+    script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+    assert "[value=" not in script and "querySelector('input[type" not in script
+    assert "Object.create(null)" in script  # lookup through a map
+    assert "Saved answers are kept in this browser" in html and "pages opened from your computer" in html
+
+
+# --- fix round 1: atomic writes (M-8) ---------------------------------------------------------------
+
+def test_a_crash_while_rendering_leaves_neither_file_nor_a_temporary_file(tmp_path, monkeypatch):
+    run, _ = write_run(tmp_path)
+    before = {f.name for f in run.iterdir()}
+
+    def boom(_passages):
+        raise RuntimeError("render crashed")
+
+    monkeypatch.setattr(review, "render_review_page", boom)
+    with pytest.raises(RuntimeError):
+        review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    assert {f.name for f in run.iterdir()} == before
+
+
+def test_a_crash_while_renaming_never_leaves_a_key_without_a_page(tmp_path, monkeypatch):
+    run, _ = write_run(tmp_path)
+    before = {f.name for f in run.iterdir()}
+    real_replace, calls = os.replace, []
+
+    def flaky(src, dst):
+        calls.append(Path(dst).name)
+        if len(calls) == 2:
+            raise OSError("disk went away")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(review.os, "replace", flaky)
+    with pytest.raises(OSError, match="disk went away"):
+        review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    names = {f.name for f in run.iterdir()}
+    assert calls == ["review.html", "review-key.json"], "the page is renamed first and the key last"
+    assert "review-key.json" not in names, "no key for a page that may not exist"
+    assert names - before == {"review.html"}, names - before
+
+
+def test_written_files_get_the_usual_file_mode_not_the_private_temporary_one(tmp_path):
+    run, _ = write_run(tmp_path)
+    old = os.umask(0o022)
+    try:
+        review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    finally:
+        os.umask(old)
+    for name in ("review.html", "review-key.json"):
+        assert (run / name).stat().st_mode & 0o777 == 0o644, name

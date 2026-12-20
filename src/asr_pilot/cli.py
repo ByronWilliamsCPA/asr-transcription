@@ -19,7 +19,7 @@ from .contenders import CONTENDERS, DEFAULT_HINTS_FILE, KEY_FOR_VENDOR, Contende
 from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
-from .review import REVIEW_SEED, ReviewError, tally_files, write_review
+from .review import ReviewError, clean_text, tally_files, write_review
 from .report import build_report
 from .runner import load_verified_raws, run_with_fallback
 from .vendors import TIMEOUT, ApiError
@@ -252,8 +252,8 @@ def cmd_review_tally(args) -> int:
     key_path = Path(args.key) if args.key else _run_dir(root, False) / args.run / "review-key.json"
     try:
         print(tally_files(Path(args.answers), key_path))
-    except ReviewError as exc:
-        print(f"review-tally: {exc}", file=sys.stderr)
+    except (ReviewError, OSError) as exc:
+        print(f"review-tally: {clean_text(str(exc), 300)}", file=sys.stderr)
         return 1
     return 0
 
@@ -293,7 +293,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("review-page", help="write the blinded human-review page for the changed passages")
     p.add_argument("--run", default="deepgram-nova-3-book", help="the key-term run folder under results/full")
     p.add_argument("--baseline", default="deepgram-nova-3", help="the baseline run folder under results/full")
-    p.add_argument("--seed", type=int, default=REVIEW_SEED, help=f"A/B assignment seed (default {REVIEW_SEED})")
+    p.add_argument("--seed", type=int, default=None,
+                   help="A/B assignment seed. Default: a random 64-bit seed stored only in review-key.json "
+                        "(an existing key for the same passages keeps its seed). Give one only for tests")
     p.add_argument("--replace", action="store_true",
                    help="overwrite an existing review-key.json that belongs to a different page")
     p.set_defaults(func=cmd_review_page)
