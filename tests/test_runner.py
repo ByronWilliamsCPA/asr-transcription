@@ -44,6 +44,18 @@ def test_run_writes_raw_log_and_summary_without_the_key(tmp_path):
         assert key not in f.read_text(), f
 
 
+def test_gemini_summary_has_a_per_minute_estimate_next_to_the_reported_cost(tmp_path):
+    body = {"status": "completed", "output": [{"content": [{"type": "output_text", "text": "[00:01] Hi."}]}],
+            "usage": {"cost": 0.097}}
+    client, _ = counting_client([(200, body)])
+    out = tmp_path / "out"
+    run_contender(CONTENDERS["gemini-3-5-flash"], make_parts(tmp_path), "sk-test", [], out, client,
+                  parts_mode="chunks")
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["estimated_cost_usd"] == round(20.0 * CONTENDERS["gemini-3-5-flash"].price_per_min, 4)
+    assert summary["reported_cost_usd"] == 0.194  # two parts at 0.097 each
+
+
 def test_second_run_uses_the_cache(tmp_path):
     client, calls = counting_client([(200, {"text": "hi"})])
     out = tmp_path / "out"
