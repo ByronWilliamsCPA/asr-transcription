@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import string
 from collections import Counter
 from typing import Any
 
@@ -107,6 +108,18 @@ def _cue_text(word: str) -> str:
     return word.strip().strip("()[]").strip()
 
 
+_KEY_EDGE_CHARS = string.whitespace + ".,!?;:"
+
+
+def _cue_key(cue: str) -> str:
+    """The matching key of a cue text: case-folded, inner whitespace collapsed, edge punctuation removed.
+
+    Only the key is normalized; the emitted cue segment keeps the vendor's text. The counter of cue words and
+    the token stripper both compare through this one function, so they cannot disagree about a match.
+    """
+    return " ".join(cue.split()).casefold().strip(_KEY_EDGE_CHARS)
+
+
 _EVENT_TOKEN = re.compile(r"\[[^\[\]]*\]")
 _WHOLE_EVENT_TOKEN = re.compile(r"\[[^\[\]]+\]")
 _MAX_BRACKET_DEPTH = 8  # each pass removes the innermost tokens, so this bounds the nesting that is undone
@@ -135,8 +148,9 @@ def _scribe_number(value: Any) -> bool:
 def _strip_matching_event_tokens(text: str, cues: Counter[str]) -> str:
     """Fallback text: drop a bracket token only when a cue segment is emitted for it, else keep it verbatim.
 
-    A token is dropped when its inner text equals the text of a not-yet-used cue in `cues` (consumed as
-    tokens are stripped, so a token repeated more often than its cue stays once per unmatched copy).
+    A token is dropped when the matching key of its inner text (_cue_key) equals the key of a not-yet-used cue
+    in `cues` (consumed as tokens are stripped, so a token repeated more often than its cue stays once per
+    unmatched copy).
     Text with nothing dropped is returned exactly as the vendor wrote it, apart from the outer strip.
     """
     dropped = False
@@ -144,8 +158,9 @@ def _strip_matching_event_tokens(text: str, cues: Counter[str]) -> str:
     def drop(m: re.Match[str]) -> str:
         nonlocal dropped
         inner = _cue_text(m.group(0))
-        if cues[inner] > 0:
-            cues[inner] -= 1
+        key = _cue_key(inner)
+        if inner and cues[key] > 0:
+            cues[key] -= 1
             dropped = True
             return " "
         return m.group(0)
@@ -173,9 +188,9 @@ def _scribe_is_cue(word: JSON, text: str) -> bool:
 
 
 def _scribe_cue_texts(words: list[JSON]) -> Counter[str]:
-    """How many cue segments words[] yields per cue text (the text of each cue segment from_openrouter_stt emits)."""
+    """How many cue segments words[] yields per matching key (_cue_key of each cue segment's text)."""
     return Counter(
-        cue for w in words if _scribe_is_cue(w, w["word"].strip()) and (cue := _cue_text(w["word"]))
+        _cue_key(cue) for w in words if _scribe_is_cue(w, w["word"].strip()) and (cue := _cue_text(w["word"]))
     )
 
 
@@ -307,9 +322,10 @@ def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -
     # as its token is stripped, so a repeated token is stripped no more often than its cue is emitted.
     cues = _scribe_cue_texts(words)
     segs = _scribe_fallback_segments(raw, part, cues, notes)
-    # The no-words note only applies when words[] carried nothing: not when it held cues (the cue words are
-    # usable data) and not when every word was skipped (the skip note already explains that loss).
-    if segs and not words and not skipped and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
+    # The no-words note only applies when words[] carried no usable text (empty, or only blank words): not when
+    # it held cues (the cue words are usable data) and not when a word was skipped (the skip note explains that).
+    has_word_text = any(w["word"].strip() for w in words)
+    if segs and not has_word_text and not skipped and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
         notes.append(ELEVENLABS_NO_WORDS_NOTE)
     for w in words:
         cue = _cue_text(w["word"]) if _scribe_is_cue(w, w["word"].strip()) else ""

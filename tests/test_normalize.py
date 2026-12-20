@@ -823,3 +823,90 @@ def test_scribe_top_level_text_still_strips_a_cue_when_the_vendor_segments_were_
     raw = {"text": "[laughs]", "segments": [{"start": 0, "end": 3, "text": "[laughs]"}],
            "words": [_cue_word(1.0, 1.5, "[laughs]")]}
     assert from_openrouter_stt(raw, part(end=60.0)) == [Segment(1.0, 1.5, None, "laughs", "cue")]
+
+
+# --- ElevenLabs cue matching ignores case, internal whitespace and edge punctuation ----------------------
+
+
+@pytest.mark.parametrize("token", ["[Clears Throat]", "[clears throat.]", "[clears  throat]", "[ clears throat ]"])
+def test_scribe_fallback_strips_a_token_that_differs_from_its_cue_only_cosmetically(token):
+    raw = {"segments": [{"start": 0, "end": 3, "text": f"hi {token} there"}],
+           "words": [_cue_word(1.0, 1.5, "clears throat")]}
+    assert from_openrouter_stt(raw, part()) == [
+        Segment(0.0, 3.0, None, "hi there"),
+        Segment(1.0, 1.5, None, "clears throat", "cue"),
+    ]
+
+
+def test_scribe_fallback_emitted_cue_text_is_the_vendor_cue_word_not_the_matching_key():
+    raw = {"segments": [{"start": 0, "end": 3, "text": "hi [clears throat] there"}],
+           "words": [_cue_word(1.0, 1.5, "[Clears  Throat.]")]}
+    assert from_openrouter_stt(raw, part()) == [
+        Segment(0.0, 3.0, None, "hi there"),
+        Segment(1.0, 1.5, None, "Clears  Throat.", "cue"),
+    ]
+
+
+def test_scribe_fallback_parenthesised_cue_word_still_matches_a_bracket_token():
+    raw = {"segments": [{"start": 0, "end": 3, "text": "a [laughs] b"}], "words": [_cue_word(1.0, 1.5, "(laughs)")]}
+    assert from_openrouter_stt(raw, part()) == [
+        Segment(0.0, 3.0, None, "a b"),
+        Segment(1.0, 1.5, None, "laughs", "cue"),
+    ]
+
+
+def test_scribe_fallback_keeps_a_token_that_differs_by_more_than_cosmetics():
+    raw = {"segments": [{"start": 0, "end": 3, "text": "hi [coughs] there"}],
+           "words": [_cue_word(1.0, 1.5, "clears throat")]}
+    assert from_openrouter_stt(raw, part()) == [
+        Segment(0.0, 3.0, None, "hi [coughs] there"),
+        Segment(1.0, 1.5, None, "clears throat", "cue"),
+    ]
+
+
+def test_scribe_fallback_cosmetic_variants_still_consume_one_cue_each():
+    raw = {"segments": [{"start": 0, "end": 3, "text": "[Laughs] a [laughs.] b [LAUGHS]"}],
+           "words": [_cue_word(1.0, 1.5, "laughs"), _cue_word(2.0, 2.5, "[laughs]")]}
+    segs = from_openrouter_stt(raw, part())
+    assert [s.text for s in segs] == ["a b [LAUGHS]", "laughs", "laughs"]
+
+
+def test_scribe_top_level_text_fallback_matches_cosmetic_variants_too():
+    raw = {"text": "hi [Clears Throat.] there", "words": [_cue_word(1.0, 1.5, "clears throat")]}
+    assert from_openrouter_stt(raw, part(end=60.0)) == [
+        Segment(0.0, 60.0, None, "hi there", timed=False),
+        Segment(1.0, 1.5, None, "clears throat", "cue"),
+    ]
+
+
+# A words[] list of only blank words carries no usable word data, so the no-words note applies.
+
+
+def test_scribe_blank_only_words_list_gets_the_no_words_note():
+    notes: list[str] = []
+    raw = {"segments": [{"start": 0.0, "end": 2.0, "text": "Hello."}], "words": [{"word": " ", "start": 0, "end": 1}]}
+    assert from_openrouter_stt(raw, part(), notes) == [Segment(0.0, 2.0, None, "Hello.")]
+    assert notes == [ELEVENLABS_NO_WORDS_NOTE]
+
+
+def test_scribe_blank_only_words_list_for_a_silent_part_adds_no_note():
+    notes: list[str] = []
+    raw = {"segments": [], "text": "", "words": [{"word": " ", "start": 0, "end": 1}]}
+    assert from_openrouter_stt(raw, part(), notes) == []
+    assert notes == []
+
+
+def test_scribe_blank_word_beside_a_malformed_word_adds_only_the_skip_note():
+    notes: list[str] = []
+    raw = {"segments": [{"start": 0.0, "end": 2.0, "text": "Hello."}],
+           "words": [{"word": " ", "start": 0, "end": 1}, {"word": "x"}]}
+    from_openrouter_stt(raw, part(), notes)
+    assert notes == ["ElevenLabs: skipped 1 words with missing timestamps"]
+
+
+def test_scribe_blank_word_beside_a_cue_word_adds_no_note():
+    notes: list[str] = []
+    raw = {"segments": [{"start": 0.0, "end": 2.0, "text": "Hello."}],
+           "words": [{"word": " ", "start": 0, "end": 1}, _cue_word()]}
+    from_openrouter_stt(raw, part(), notes)
+    assert notes == []
