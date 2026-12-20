@@ -13,7 +13,7 @@ import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-KEY_NAMES = ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY")
+KEY_NAMES = ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY", "ELEVENLABS_API_KEY")
 ENV_FILE_VAR = "ASR_PILOT_ENV_FILE"
 
 

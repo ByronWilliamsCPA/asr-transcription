@@ -271,3 +271,28 @@ def test_load_verified_raws_refuses_the_wrong_mode(tmp_path):
     run_contender(CONTENDERS["whisper-1"], parts, "k", [], out, client, parts_mode="chunks")
     with pytest.raises(StaleRawError, match="part-000"):
         load_verified_raws(CONTENDERS["whisper-1"], parts, "whole", out / "raw")
+
+
+def test_native_elevenlabs_run_records_field_names_and_response_info_never_the_key(tmp_path):
+    key = "xi-secret-123"
+    body = {"language_code": "eng", "text": "hi", "words": []}
+
+    def handler(request):
+        assert request.headers["xi-api-key"] == key
+        return httpx.Response(200, json=body, headers={"request-id": "req_9", "character-cost": "300"})
+
+    out = tmp_path / "out"
+    c = CONTENDERS["elevenlabs-scribe-v3-native"]
+    parts = make_parts(tmp_path, 1)
+    run_contender(c, parts, key, ["OPERF"], out, httpx.Client(transport=httpx.MockTransport(handler)),
+                  parts_mode="whole")
+    meta = json.loads((out / "raw" / "part-000.meta.json").read_text())
+    assert meta["request_fields"] == ["diarize", "infer_speaker_names", "keyterms", "language_code", "model_id",
+                                      "tag_audio_events", "timestamps_granularity"]
+    log = json.loads((out / "run.log").read_text().splitlines()[0])
+    assert log["response"]["status"] == 200
+    assert log["response"]["headers"]["request-id"] == "req_9" and log["response"]["headers"]["character-cost"] == "300"
+    assert load_verified_raws(c, parts, "whole", out / "raw") == [body]  # build recomputes the same sidecar
+    for f in out.rglob("*"):
+        if f.is_file():
+            assert key not in f.read_text(), f

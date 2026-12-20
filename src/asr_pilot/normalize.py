@@ -221,7 +221,10 @@ def _scribe_clean_words(raw_words: Any, notes: list[str] | None) -> tuple[list[J
 def _scribe_flush(run: list[JSON], speaker: str | None, part: Part, segs: list[Segment]) -> None:
     text = " ".join(t for t in (_strip_event_tokens(w["word"]) for w in run) if t)
     if text:
-        segs.append(Segment(part.start + run[0]["start"], part.start + max(w["end"] for w in run), speaker, text))
+        confs = [w["confidence"] for w in run if isinstance(w.get("confidence"), float)]  # native API only
+        confidence = round(sum(confs) / len(confs), 4) if confs else None
+        segs.append(Segment(part.start + run[0]["start"], part.start + max(w["end"] for w in run), speaker, text,
+                            confidence=confidence))
     run.clear()
 
 
@@ -327,6 +330,77 @@ def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -
     has_word_text = any(w["word"].strip() for w in words)
     if segs and not has_word_text and not skipped and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
         notes.append(ELEVENLABS_NO_WORDS_NOTE)
+    for w in words:
+        cue = _cue_text(w["word"]) if _scribe_is_cue(w, w["word"].strip()) else ""
+        if cue:
+            segs.append(Segment(part.start + w["start"], part.start + w["end"], None, cue, "cue"))
+    return segs
+
+
+SPEAKER_NAMES_MAX = 32
+SPEAKER_NAME_CHARS = 60
+
+
+def _plain(text: Any, limit: int) -> str:
+    """Vendor text for a note: printable characters only, whitespace collapsed, cut to `limit`."""
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in str(text)).split())[:limit]
+
+
+def _elevenlabs_confidence(logprob: Any) -> float | None:
+    """exp(logprob) clipped to [0, 1]; None when the vendor gave no usable number.
+
+    #ASSUME: logprob is a natural log (the docs say only "in [-infinity, 0]; higher means more confident"),
+    and exp() of it is a probability. #VERIFY: compare the converted values with the audio on the smoke
+    run (.superpowers/sdd/native-elevenlabs-smoke-report.md); correlate with human-corrected errors before
+    using it to prioritise review.
+    """
+    if isinstance(logprob, bool) or not isinstance(logprob, (int, float)) or math.isnan(logprob):
+        return None
+    if logprob == -math.inf:
+        return 0.0
+    if not _scribe_number(logprob):
+        return None
+    return min(1.0, max(0.0, math.exp(logprob)))
+
+
+def _elevenlabs_words(raw_words: Any) -> list[JSON]:
+    """Native Speech to Text words in the shape the shared segmenter reads (text under "word").
+
+    Spacing tokens are dropped. A speaker_id such as "speaker_0" goes to speaker_label, which
+    speaker_label() turns into "Speaker 1" like every other contender.
+    """
+    out: list[JSON] = []
+    for w in raw_words if isinstance(raw_words, list) else []:
+        if not isinstance(w, dict) or w.get("type") == "spacing" or not isinstance(w.get("text"), str):
+            continue
+        item: JSON = {"word": w["text"], "start": w.get("start"), "end": w.get("end"), "type": w.get("type")}
+        if isinstance(w.get("speaker_id"), str):
+            item["speaker_label"] = w["speaker_id"]
+        if w.get("type") == "word":
+            confidence = _elevenlabs_confidence(w.get("logprob"))
+            if confidence is not None:
+                item["confidence"] = confidence
+        out.append(item)
+    return out
+
+
+def from_elevenlabs_native(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
+    # Request and response follow the official docs (research 2026-12-20): words[] holds text, start, end,
+    # type (word | spacing | audio_event), speaker_id and logprob. There is no segments[] in the response.
+    # #ASSUME: words with a null start or end are rare (the schema allows null); they are skipped with a note.
+    # #VERIFY: the 2026-12-20 smoke run response (.superpowers/sdd/native-elevenlabs-smoke-report.md).
+    # No claim is made here that speaker ids are consistent across the file: that is for the run to show.
+    words, _ = _scribe_clean_words(_elevenlabs_words(raw.get("words")), notes)
+    names = raw.get("speaker_names")
+    if notes is not None and isinstance(names, dict) and names:
+        shown = [f"{_plain(k, SPEAKER_NAME_CHARS)} = {_plain(v, SPEAKER_NAME_CHARS)}"
+                 for k, v in list(names.items())[:SPEAKER_NAMES_MAX]]
+        notes.append("ElevenLabs inferred speaker names (a guess by the vendor, not checked, not used as labels): "
+                     + "; ".join(shown))
+    if _has_speech_word(words):
+        return _scribe_word_segments(words, part)
+    blob = raw.get("text")
+    segs = _untimed(blob if isinstance(blob, str) else "", part, notes)
     for w in words:
         cue = _cue_text(w["word"]) if _scribe_is_cue(w, w["word"].strip()) else ""
         if cue:
@@ -479,6 +553,8 @@ PARSERS = {
     "deepgram-nova-3": from_deepgram,
     "deepgram-nova-3-book": from_deepgram,  # same call and response shape; only the key terms differ
     "elevenlabs-scribe-v2": from_openrouter_stt,
+    "elevenlabs-scribe-v3-native": from_elevenlabs_native,
+    "elevenlabs-scribe-v2-native": from_elevenlabs_native,
     "gemini-3-5-flash": from_gemini_raw,
 }
 

@@ -1,4 +1,4 @@
-"""The six contenders and which API key each vendor needs."""
+"""The contenders and which API key each vendor needs."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ KEY_FOR_VENDOR = {
     "openai": "OPENAI_API_KEY",
     "deepgram": "DEEPGRAM_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY",
 }
 
 
@@ -21,13 +22,15 @@ KEY_FOR_VENDOR = {
 class Contender:
     id: str
     label: str
-    vendor: str  # openai | deepgram | openrouter
-    api: str  # openai_transcriptions | deepgram_listen | openrouter_stt | openrouter_responses
+    vendor: str  # openai | deepgram | openrouter | elevenlabs
+    api: str  # openai_transcriptions | deepgram_listen | openrouter_stt | openrouter_responses | elevenlabs_stt
     model: str
     mode: str  # chunks | whole
     price_per_min: float | None  # estimate in USD; None when unknown
     hints_file: str = DEFAULT_HINTS_FILE  # relative to the project root
     max_hints: int = MAX_HINTS
+    # True: `run all` skips it, so a paid call needs its id typed (`build all` and `audit all` still cover it).
+    explicit_only: bool = False
 
 
 _ALL = [
@@ -44,6 +47,13 @@ _ALL = [
     # Same call as deepgram-nova-3; only the key terms differ (board-book list, up to 100 terms).
     Contender("deepgram-nova-3-book", "Deepgram Nova-3 (board-book key terms)", "deepgram", "deepgram_listen", "nova-3", "whole", 0.0056,
               BOOK_HINTS_FILE, BOOK_MAX_HINTS),
+    # Native ElevenLabs Speech to Text: the whole file in one request (the OpenRouter route above needs 12 chunks).
+    # List price 0.20 USD per hour for Scribe; keyterms add a surcharge (docs disagree: 20% or 0.05 USD per hour),
+    # so the estimate is a floor. Experimental: id required for `run`, never part of `run all`.
+    Contender("elevenlabs-scribe-v3-native", "ElevenLabs Scribe v3 (native API)", "elevenlabs", "elevenlabs_stt", "scribe_v3",
+              "whole", 0.20 / 60, explicit_only=True),
+    Contender("elevenlabs-scribe-v2-native", "ElevenLabs Scribe v2 (native API)", "elevenlabs", "elevenlabs_stt", "scribe_v2",
+              "whole", 0.20 / 60, explicit_only=True),
 ]
 
 CONTENDERS: dict[str, Contender] = {c.id: c for c in _ALL}

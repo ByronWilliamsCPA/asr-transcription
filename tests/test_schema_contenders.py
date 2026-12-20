@@ -5,7 +5,7 @@ from asr_pilot.contenders import CONTENDERS, KEY_FOR_VENDOR
 from asr_pilot.schema import Segment, Transcript
 
 
-def test_seven_contenders_with_expected_ids():
+def test_nine_contenders_with_expected_ids():
     assert list(CONTENDERS) == [
         "whisper-1",
         "gpt-transcribe",
@@ -14,6 +14,8 @@ def test_seven_contenders_with_expected_ids():
         "gemini-3-5-flash",
         "elevenlabs-scribe-v2",
         "deepgram-nova-3-book",
+        "elevenlabs-scribe-v3-native",
+        "elevenlabs-scribe-v2-native",
     ]
 
 
@@ -80,4 +82,24 @@ def test_contender_prices_match_the_vendor_pages_checked_on_2026_12_17():
         "gemini-3-5-flash": 0.0194,
         "elevenlabs-scribe-v2": 0.0037,
         "deepgram-nova-3-book": 0.0056,  # same call as deepgram-nova-3, so the same estimate
+        "elevenlabs-scribe-v3-native": 0.20 / 60,  # list price 0.20 USD per hour; keyterms surcharge not included
+        "elevenlabs-scribe-v2-native": 0.20 / 60,
     }
+
+
+def test_native_elevenlabs_contenders_are_whole_file_and_explicit_only():
+    for cid, model in (("elevenlabs-scribe-v3-native", "scribe_v3"), ("elevenlabs-scribe-v2-native", "scribe_v2")):
+        c = CONTENDERS[cid]
+        assert (c.vendor, c.api, c.model, c.mode) == ("elevenlabs", "elevenlabs_stt", model, "whole")
+        assert c.hints_file == "config/keyterms.txt" and c.explicit_only
+    assert KEY_FOR_VENDOR["elevenlabs"] == "ELEVENLABS_API_KEY"
+    assert [cid for cid, c in CONTENDERS.items() if c.explicit_only] == [
+        "elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native"]
+
+
+def test_segment_confidence_is_left_out_of_the_dict_when_absent_and_round_trips_when_present():
+    plain = Transcript("x", [Segment(0.0, 1.0, None, "a")])
+    assert "confidence" not in plain.to_dict()["segments"][0]
+    scored = Transcript("x", [Segment(0.0, 1.0, None, "a", confidence=0.93)])
+    assert scored.to_dict()["segments"][0]["confidence"] == 0.93
+    assert Transcript.from_dict(json.loads(json.dumps(scored.to_dict()))) == scored

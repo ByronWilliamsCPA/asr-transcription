@@ -699,3 +699,55 @@ def test_prep_accepts_a_target_of_60_seconds(tmp_path, monkeypatch):
                         or {"duration": 1.0, "chunks": [], "silences_found": 0})
     assert main(["--root", str(tmp_path), "prep", "--source", "x.mp3", "--target", "60"]) == 0
     assert seen["target"] == 60.0
+
+
+# ---- explicit-only contenders -----------------------------------------------------------------
+
+def test_run_all_leaves_out_explicit_only_contenders_and_says_so(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(cli, "CONTENDERS", {k: CONTENDERS[k] for k in ("whisper-1", "elevenlabs-scribe-v3-native")})
+    _mock_client(monkeypatch, lambda request: httpx.Response(200, json={}))
+    seen = []
+    monkeypatch.setattr(cli, "run_with_fallback", lambda c, *a, **k: seen.append(c.id))
+
+    assert main(["--root", str(tmp_path), "run", "all", "--smoke"]) == 0
+
+    assert seen == ["whisper-1"]
+    assert "skipping elevenlabs-scribe-v3-native" in capsys.readouterr().err
+
+
+def test_run_by_id_runs_an_explicit_only_contender_with_the_elevenlabs_key(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "keyterms.txt").write_text("OPERF\n")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", FAKE_KEY)
+    _mock_client(monkeypatch, lambda request: httpx.Response(200, json={}))
+    calls = []
+
+    def fake_run(c, primary, chunks, key, hints, out_dir, client, force=False):
+        calls.append((c.id, key, hints, [p.end for p in primary], chunks, out_dir.parts[-2:]))
+
+    monkeypatch.setattr(cli, "run_with_fallback", fake_run)
+
+    assert main(["--root", str(tmp_path), "run", "elevenlabs-scribe-v3-native", "--smoke"]) == 0
+
+    assert calls == [("elevenlabs-scribe-v3-native", FAKE_KEY, ["OPERF"], [30.0], None,
+                      ("smoke", "elevenlabs-scribe-v3-native"))]
+
+
+def test_run_by_id_without_the_elevenlabs_key_fails_before_any_call(tmp_path, monkeypatch, capsys):
+    _make_audio(tmp_path)
+    for name in ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY", "ELEVENLABS_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ASR_PILOT_ENV_FILE", str(tmp_path / "no.env"))
+    monkeypatch.setattr(cli, "run_with_fallback", lambda *a, **k: pytest.fail("must not run"))
+    assert main(["--root", str(tmp_path), "run", "elevenlabs-scribe-v3-native", "--smoke"]) == 1
+    assert "ELEVENLABS_API_KEY" in capsys.readouterr().err
+
+
+def test_build_all_still_covers_explicit_only_contenders():
+    assert cli._select("all") == list(CONTENDERS)
+    assert "elevenlabs-scribe-v3-native" not in cli._select("all", for_run=True)
+    assert cli._select("elevenlabs-scribe-v3-native", for_run=True) == ["elevenlabs-scribe-v3-native"]
