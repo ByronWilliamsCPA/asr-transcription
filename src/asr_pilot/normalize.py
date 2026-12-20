@@ -19,6 +19,17 @@ NO_TIMESTAMPS_NOTE = (
     "stamped with the part start time."
 )
 
+# ElevenLabs word-level segmentation (see from_openrouter_stt): a speech run ends at a speaker change, at a
+# silence of at least SPEECH_GAP_BREAK_SECONDS between words, or before it would pass
+# SPEECH_MAX_SEGMENT_SECONDS from its first word.
+SPEECH_GAP_BREAK_SECONDS = 2.0
+SPEECH_MAX_SEGMENT_SECONDS = 60.0
+
+ELEVENLABS_NO_WORDS_NOTE = (
+    "ElevenLabs returned no per-word data for some or all parts; those parts use the vendor's own segments, "
+    "which carry no speaker changes and can span the whole part."
+)
+
 
 def speaker_label(value) -> str | None:
     # Verified in the Task 8 smoke run: Deepgram ids are zero-based ints (0, 1, 2 seen), shown as id + 1;
@@ -93,21 +104,88 @@ def _cue_text(word: str) -> str:
     return word.strip().strip("()[]").strip()
 
 
+_EVENT_TOKEN = re.compile(r"\[[^\[\]]*\]")
+_WHOLE_EVENT_TOKEN = re.compile(r"\[[^\[\]]+\]")
+
+
+def _scribe_speaker(word: JSON) -> Any:
+    """The raw speaker key of an ElevenLabs word: the int id, else the "speaker_<n>" label, else None."""
+    speaker = word.get("speaker")
+    return speaker if speaker is not None else word.get("speaker_label")
+
+
+def _scribe_is_cue(word: JSON, text: str) -> bool:
+    return word.get("type") == "audio_event" or bool(_WHOLE_EVENT_TOKEN.fullmatch(text))
+
+
+def _scribe_flush(run: list[JSON], part: Part, segs: list[Segment]) -> None:
+    text = " ".join(" ".join(_EVENT_TOKEN.sub(" ", str(w["word"])).split()) for w in run).strip()
+    if text:
+        segs.append(Segment(part.start + run[0]["start"], part.start + run[-1]["end"],
+                            speaker_label(_scribe_speaker(run[0])), text))
+    run.clear()
+
+
+def _scribe_word_segments(words: list[Any], part: Part) -> list[Segment]:
+    """Speech segments from words[] plus one cue segment per audio_event, in time order.
+
+    A speech run ends at a speaker change, a gap of SPEECH_GAP_BREAK_SECONDS or more, a run that would pass
+    SPEECH_MAX_SEGMENT_SECONDS, or a cue, so a cue splits the speech around it instead of overlapping it.
+    """
+    segs: list[Segment] = []
+    run: list[JSON] = []
+    for w in words:
+        text = str(w.get("word", "")).strip()
+        if w.get("type") == "spacing" or not text:
+            continue
+        if _scribe_is_cue(w, text):
+            _scribe_flush(run, part, segs)
+            cue = _cue_text(text)
+            if cue:
+                segs.append(Segment(part.start + w["start"], part.start + w["end"], None, cue, "cue"))
+            continue
+        if run and (
+            _scribe_speaker(w) != _scribe_speaker(run[0])
+            or w["start"] - run[-1]["end"] >= SPEECH_GAP_BREAK_SECONDS
+            or w["end"] - run[0]["start"] > SPEECH_MAX_SEGMENT_SECONDS
+        ):
+            _scribe_flush(run, part, segs)
+        run.append(w)
+    _scribe_flush(run, part, segs)
+    return segs
+
+
+def _has_speech_word(words: list[Any]) -> bool:
+    return any(
+        isinstance(w, dict) and w.get("type") != "spacing" and str(w.get("word", "")).strip()
+        and not _scribe_is_cue(w, str(w["word"]).strip())
+        for w in words
+    )
+
+
 def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
-    # The OpenRouter STT reference (checked 2026-12-17) documents segments[] with speaker (int) and
-    # speaker_label (str), and words[] with type word|audio_event. #ASSUME: ElevenLabs fills them like that
-    # and does not repeat audio_event text inside segment text. #ASSUME: ElevenLabs speaker ids are
-    # zero-based like the others, because speaker_label adds 1 to a bare int or digit string for
-    # speaker and speaker_label alike (a one-based id would show one too high). #VERIFY: not run yet,
-    # HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
+    # Verified in the 2026-12-19 smoke run (ElevenLabs Scribe v2, 300 s clip): segments[] holds ONE entry
+    # spanning the whole clip with no speaker, so it cannot carry turns. words[] (676 entries) carries start,
+    # end, word, speaker (zero-based int, 0 to 3 seen) and speaker_label ("speaker_<n>"); a regular word has
+    # no "type" key and only the sound cues have type "audio_event". The cue text ("[clears throat]") also
+    # appears inside segments[].text, so speech is built from words[] and each cue is emitted once.
+    # Speaker ids follow from_deepgram: zero-based, shown as "Speaker <id + 1>" through speaker_label().
+    # #ASSUME: other clips keep this shape, and "spacing" words (documented, not seen) are not speech.
+    # #VERIFY: tests/test_normalize.py::test_scribe_words_group_by_speaker_break_on_gap_and_emit_the_cue_once;
+    # re-check one full-run response for words with an unexpected type or no speaker.
+    words = [w for w in (raw.get("words") or []) if isinstance(w, dict)]
+    if _has_speech_word(words):
+        return _scribe_word_segments(words, part)
     segs = [
-        Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker") if s.get("speaker") is not None else s.get("speaker_label")), s["text"].strip())
+        Segment(part.start + s["start"], part.start + s["end"], speaker_label(_scribe_speaker(s)), s["text"].strip())
         for s in raw.get("segments", [])
         if s.get("text", "").strip()
     ]
     if not segs:
         segs = _untimed(raw.get("text", ""), part, notes)
-    for w in raw.get("words", []):
+    if notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
+        notes.append(ELEVENLABS_NO_WORDS_NOTE)
+    for w in words:
         if w.get("type") == "audio_event" and _cue_text(w.get("word", "")):
             segs.append(Segment(part.start + w["start"], part.start + w["end"], None, _cue_text(w["word"]), "cue"))
     return segs
