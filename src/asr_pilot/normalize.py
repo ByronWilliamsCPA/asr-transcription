@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -20,10 +21,11 @@ NO_TIMESTAMPS_NOTE = (
 )
 
 # ElevenLabs word-level segmentation (see from_openrouter_stt): a speech run ends at a speaker change, at a
-# silence of at least SPEECH_GAP_BREAK_SECONDS between words, or before it would pass
-# SPEECH_MAX_SEGMENT_SECONDS from its first word.
+# silence of at least SPEECH_GAP_BREAK_SECONDS between words (SPEECH_GAP_EPSILON absorbs float noise in the
+# comparison), or before it would pass SPEECH_MAX_SEGMENT_SECONDS from its first word.
 SPEECH_GAP_BREAK_SECONDS = 2.0
 SPEECH_MAX_SEGMENT_SECONDS = 60.0
+SPEECH_GAP_EPSILON = 1e-6
 
 ELEVENLABS_NO_WORDS_NOTE = (
     "ElevenLabs returned no per-word data for some or all parts; those parts use the vendor's own segments, "
@@ -106,61 +108,105 @@ def _cue_text(word: str) -> str:
 
 _EVENT_TOKEN = re.compile(r"\[[^\[\]]*\]")
 _WHOLE_EVENT_TOKEN = re.compile(r"\[[^\[\]]+\]")
+_MAX_BRACKET_DEPTH = 8  # each pass removes the innermost tokens, so this bounds the nesting that is undone
 
 
-def _scribe_speaker(word: JSON) -> Any:
-    """The raw speaker key of an ElevenLabs word: the int id, else the "speaker_<n>" label, else None."""
+def _strip_event_tokens(text: str) -> str:
+    """Remove every bracketed event token (nested ones too) and collapse whitespace."""
+    for _ in range(_MAX_BRACKET_DEPTH):
+        stripped = _EVENT_TOKEN.sub(" ", text)
+        if stripped == text:
+            break
+        text = stripped
+    return " ".join(text.split())
+
+
+def _scribe_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _scribe_speaker(word: JSON) -> str | None:
+    """The display speaker of an ElevenLabs word, the one place both representations are normalized.
+
+    Source order: the int `speaker`, else the "speaker_<n>" `speaker_label`; speaker_label() turns both
+    into the same "Speaker <n + 1>", so 0 and "speaker_0" are the same speaker. None means no speaker info.
+    """
     speaker = word.get("speaker")
-    return speaker if speaker is not None else word.get("speaker_label")
+    return speaker_label(speaker if speaker is not None else word.get("speaker_label"))
 
 
 def _scribe_is_cue(word: JSON, text: str) -> bool:
     return word.get("type") == "audio_event" or bool(_WHOLE_EVENT_TOKEN.fullmatch(text))
 
 
-def _scribe_flush(run: list[JSON], part: Part, segs: list[Segment]) -> None:
-    text = " ".join(" ".join(_EVENT_TOKEN.sub(" ", str(w["word"])).split()) for w in run).strip()
+def _scribe_clean_words(raw_words: Any, notes: list[str] | None) -> list[JSON]:
+    """Usable words sorted by start; a word without numeric start and end, or without text, is skipped.
+
+    One note per part says how many were skipped, so the loss is visible and never aborts a paid response.
+    """
+    kept: list[JSON] = []
+    bad_time = bad_text = 0
+    for w in raw_words if isinstance(raw_words, list) else []:
+        if not isinstance(w, dict) or w.get("type") == "spacing":
+            continue
+        if not (_scribe_number(w.get("start")) and _scribe_number(w.get("end"))):
+            bad_time += 1
+        elif not isinstance(w.get("word"), str):
+            bad_text += 1
+        else:
+            kept.append(w)
+    if notes is not None and (bad_time or bad_text):
+        what = "missing timestamps" if not bad_text else "missing timestamps or text"
+        notes.append(f"ElevenLabs: skipped {bad_time + bad_text} words with {what}")
+    return sorted(kept, key=lambda w: w["start"])
+
+
+def _scribe_flush(run: list[JSON], speaker: str | None, part: Part, segs: list[Segment]) -> None:
+    text = " ".join(t for t in (_strip_event_tokens(w["word"]) for w in run) if t)
     if text:
-        segs.append(Segment(part.start + run[0]["start"], part.start + run[-1]["end"],
-                            speaker_label(_scribe_speaker(run[0])), text))
+        segs.append(Segment(part.start + run[0]["start"], part.start + max(w["end"] for w in run), speaker, text))
     run.clear()
 
 
-def _scribe_word_segments(words: list[Any], part: Part) -> list[Segment]:
+def _scribe_word_segments(words: list[JSON], part: Part) -> list[Segment]:
     """Speech segments from words[] plus one cue segment per audio_event, in time order.
 
-    A speech run ends at a speaker change, a gap of SPEECH_GAP_BREAK_SECONDS or more, a run that would pass
-    SPEECH_MAX_SEGMENT_SECONDS, or a cue, so a cue splits the speech around it instead of overlapping it.
+    A speech run ends at a speaker change, a gap of SPEECH_GAP_BREAK_SECONDS or more (less
+    SPEECH_GAP_EPSILON for float noise), a run that would pass SPEECH_MAX_SEGMENT_SECONDS, or a cue, so a cue
+    splits the speech around it instead of overlapping it. A word with no speaker info continues the run.
     """
     segs: list[Segment] = []
     run: list[JSON] = []
+    run_speaker: str | None = None
     for w in words:
-        text = str(w.get("word", "")).strip()
-        if w.get("type") == "spacing" or not text:
+        text = w["word"].strip()
+        if not text:
             continue
         if _scribe_is_cue(w, text):
-            _scribe_flush(run, part, segs)
+            _scribe_flush(run, run_speaker, part, segs)
+            run_speaker = None
             cue = _cue_text(text)
             if cue:
                 segs.append(Segment(part.start + w["start"], part.start + w["end"], None, cue, "cue"))
             continue
+        if not _strip_event_tokens(text):  # only bracketed tokens inside a word: nothing left to say
+            continue
+        speaker = _scribe_speaker(w)
         if run and (
-            _scribe_speaker(w) != _scribe_speaker(run[0])
-            or w["start"] - run[-1]["end"] >= SPEECH_GAP_BREAK_SECONDS
+            (speaker is not None and run_speaker is not None and speaker != run_speaker)
+            or w["start"] - run[-1]["end"] >= SPEECH_GAP_BREAK_SECONDS - SPEECH_GAP_EPSILON
             or w["end"] - run[0]["start"] > SPEECH_MAX_SEGMENT_SECONDS
         ):
-            _scribe_flush(run, part, segs)
+            _scribe_flush(run, run_speaker, part, segs)
+            run_speaker = None
+        run_speaker = run_speaker or speaker
         run.append(w)
-    _scribe_flush(run, part, segs)
+    _scribe_flush(run, run_speaker, part, segs)
     return segs
 
 
-def _has_speech_word(words: list[Any]) -> bool:
-    return any(
-        isinstance(w, dict) and w.get("type") != "spacing" and str(w.get("word", "")).strip()
-        and not _scribe_is_cue(w, str(w["word"]).strip())
-        for w in words
-    )
+def _has_speech_word(words: list[JSON]) -> bool:
+    return any(w["word"].strip() and not _scribe_is_cue(w, w["word"].strip()) for w in words)
 
 
 def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
@@ -173,21 +219,24 @@ def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -
     # #ASSUME: other clips keep this shape, and "spacing" words (documented, not seen) are not speech.
     # #VERIFY: tests/test_normalize.py::test_scribe_words_group_by_speaker_break_on_gap_and_emit_the_cue_once;
     # re-check one full-run response for words with an unexpected type or no speaker.
-    words = [w for w in (raw.get("words") or []) if isinstance(w, dict)]
+    words = _scribe_clean_words(raw.get("words"), notes)
     if _has_speech_word(words):
         return _scribe_word_segments(words, part)
+    # Fallback: no speech word. The vendor's own text is kept without its bracketed event tokens, because the
+    # cues come from words[] and must appear exactly once.
     segs = [
-        Segment(part.start + s["start"], part.start + s["end"], speaker_label(_scribe_speaker(s)), s["text"].strip())
+        Segment(part.start + s["start"], part.start + s["end"], _scribe_speaker(s), text)
         for s in raw.get("segments", [])
-        if s.get("text", "").strip()
+        if (text := _strip_event_tokens(s.get("text") or ""))
     ]
     if not segs:
-        segs = _untimed(raw.get("text", ""), part, notes)
-    if notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
+        segs = _untimed(_strip_event_tokens(raw.get("text") or ""), part, notes)
+    if segs and not words and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
         notes.append(ELEVENLABS_NO_WORDS_NOTE)
     for w in words:
-        if w.get("type") == "audio_event" and _cue_text(w.get("word", "")):
-            segs.append(Segment(part.start + w["start"], part.start + w["end"], None, _cue_text(w["word"]), "cue"))
+        cue = _cue_text(w["word"]) if _scribe_is_cue(w, w["word"].strip()) else ""
+        if cue:
+            segs.append(Segment(part.start + w["start"], part.start + w["end"], None, cue, "cue"))
     return segs
 
 
