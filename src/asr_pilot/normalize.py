@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from typing import Any
 
 from .audio import Part
@@ -122,7 +123,35 @@ def _strip_event_tokens(text: str) -> str:
 
 
 def _scribe_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    """A real, finite int or float; bool, NaN, inf and an int too large for a float are all rejected."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an int such as 10**400 cannot be converted to a float
+        return False
+
+
+def _strip_matching_event_tokens(text: str, cues: Counter[str]) -> str:
+    """Fallback text: drop a bracket token only when a cue segment is emitted for it, else keep it verbatim.
+
+    A token is dropped when its inner text equals the text of a not-yet-used cue in `cues` (consumed as
+    tokens are stripped, so a token repeated more often than its cue stays once per unmatched copy).
+    Text with nothing dropped is returned exactly as the vendor wrote it, apart from the outer strip.
+    """
+    dropped = False
+
+    def drop(m: re.Match[str]) -> str:
+        nonlocal dropped
+        inner = _cue_text(m.group(0))
+        if cues[inner] > 0:
+            cues[inner] -= 1
+            dropped = True
+            return " "
+        return m.group(0)
+
+    out = _EVENT_TOKEN.sub(drop, text)
+    return " ".join(out.split()) if dropped else text.strip()
 
 
 def _scribe_speaker(word: JSON) -> str | None:
@@ -131,18 +160,31 @@ def _scribe_speaker(word: JSON) -> str | None:
     Source order: the int `speaker`, else the "speaker_<n>" `speaker_label`; speaker_label() turns both
     into the same "Speaker <n + 1>", so 0 and "speaker_0" are the same speaker. None means no speaker info.
     """
-    speaker = word.get("speaker")
-    return speaker_label(speaker if speaker is not None else word.get("speaker_label"))
+    # A bool is an int in Python, so speaker=True would render as "Speaker 2"; it is not speaker info.
+    for key in ("speaker", "speaker_label"):
+        value = word.get(key)
+        if value is not None and not isinstance(value, bool):
+            return speaker_label(value)
+    return None
 
 
 def _scribe_is_cue(word: JSON, text: str) -> bool:
     return word.get("type") == "audio_event" or bool(_WHOLE_EVENT_TOKEN.fullmatch(text))
 
 
-def _scribe_clean_words(raw_words: Any, notes: list[str] | None) -> list[JSON]:
-    """Usable words sorted by start; a word without numeric start and end, or without text, is skipped.
+def _scribe_cue_texts(words: list[JSON]) -> Counter[str]:
+    """How many cue segments words[] yields per cue text (the text of each cue segment from_openrouter_stt emits)."""
+    return Counter(
+        cue for w in words if _scribe_is_cue(w, w["word"].strip()) and (cue := _cue_text(w["word"]))
+    )
 
-    One note per part says how many were skipped, so the loss is visible and never aborts a paid response.
+
+def _scribe_clean_words(raw_words: Any, notes: list[str] | None) -> tuple[list[JSON], bool]:
+    """Usable words sorted by start, and whether any word was skipped as malformed.
+
+    A word without finite numeric start and end, or without text, is skipped. An end before its start is
+    raised to the start, so no segment ends before it starts. One note per part says how many were skipped,
+    so the loss is visible and never aborts a paid response.
     """
     kept: list[JSON] = []
     bad_time = bad_text = 0
@@ -154,11 +196,11 @@ def _scribe_clean_words(raw_words: Any, notes: list[str] | None) -> list[JSON]:
         elif not isinstance(w.get("word"), str):
             bad_text += 1
         else:
-            kept.append(w)
+            kept.append({**w, "end": max(w["end"], w["start"])})
     if notes is not None and (bad_time or bad_text):
         what = "missing timestamps" if not bad_text else "missing timestamps or text"
         notes.append(f"ElevenLabs: skipped {bad_time + bad_text} words with {what}")
-    return sorted(kept, key=lambda w: w["start"])
+    return sorted(kept, key=lambda w: w["start"]), bool(bad_time or bad_text)
 
 
 def _scribe_flush(run: list[JSON], speaker: str | None, part: Part, segs: list[Segment]) -> None:
@@ -173,7 +215,12 @@ def _scribe_word_segments(words: list[JSON], part: Part) -> list[Segment]:
 
     A speech run ends at a speaker change, a gap of SPEECH_GAP_BREAK_SECONDS or more (less
     SPEECH_GAP_EPSILON for float noise), a run that would pass SPEECH_MAX_SEGMENT_SECONDS, or a cue, so a cue
-    splits the speech around it instead of overlapping it. A word with no speaker info continues the run.
+    splits the speech around it instead of overlapping it. A "spacing" word is dropped before this point and
+    does not end a run; real silences end one through the gap rule.
+
+    Speaker rule: a word with no speaker info continues the current run, and the run takes the FIRST known
+    speaker seen in it. So a speakerless word at the start of a part, or right after a cue (which always starts
+    a fresh run), adopts the next known speaker; a run in which no speaker ever appears has speaker None.
     """
     segs: list[Segment] = []
     run: list[JSON] = []
@@ -209,6 +256,38 @@ def _has_speech_word(words: list[JSON]) -> bool:
     return any(w["word"].strip() and not _scribe_is_cue(w, w["word"].strip()) for w in words)
 
 
+def _scribe_fallback_segments(
+    raw: JSON, part: Part, cues: Counter[str], notes: list[str] | None
+) -> list[Segment]:
+    """The vendor's own segments (else its top-level text), used when words[] holds no speech.
+
+    Bracket tokens stay in the vendor text unless a cue segment is emitted for them (see
+    _strip_matching_event_tokens). A segment that is not a dict, has no finite numeric start and end, or whose
+    text is not a string is skipped, and one note per part says how many; "segments": None means no segments.
+    """
+    raw_segments = raw.get("segments")
+    segment_cues = Counter(cues)  # the top-level text is a separate pass and starts from the full set again
+    segs: list[Segment] = []
+    bad = 0
+    for s in raw_segments if isinstance(raw_segments, list) else []:
+        text = s.get("text") if isinstance(s, dict) else 0
+        if text is None or (isinstance(text, str) and not text.strip()):
+            continue  # nothing was said, so nothing is lost
+        if not (isinstance(s, dict) and isinstance(text, str)
+                and _scribe_number(s.get("start")) and _scribe_number(s.get("end"))):
+            bad += 1
+            continue
+        if kept := _strip_matching_event_tokens(text, segment_cues):
+            start, end = part.start + s["start"], part.start + s["end"]
+            segs.append(Segment(start, max(end, start), _scribe_speaker(s), kept))
+    if bad and notes is not None:
+        notes.append(f"ElevenLabs: skipped {bad} segments with missing timestamps or text")
+    if segs:
+        return segs
+    blob = raw.get("text")
+    return _untimed(_strip_matching_event_tokens(blob, Counter(cues)) if isinstance(blob, str) else "", part, notes)
+
+
 def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
     # Verified in the 2026-12-19 smoke run (ElevenLabs Scribe v2, 300 s clip): segments[] holds ONE entry
     # spanning the whole clip with no speaker, so it cannot carry turns. words[] (676 entries) carries start,
@@ -219,19 +298,18 @@ def from_openrouter_stt(raw: JSON, part: Part, notes: list[str] | None = None) -
     # #ASSUME: other clips keep this shape, and "spacing" words (documented, not seen) are not speech.
     # #VERIFY: tests/test_normalize.py::test_scribe_words_group_by_speaker_break_on_gap_and_emit_the_cue_once;
     # re-check one full-run response for words with an unexpected type or no speaker.
-    words = _scribe_clean_words(raw.get("words"), notes)
+    words, skipped = _scribe_clean_words(raw.get("words"), notes)
     if _has_speech_word(words):
         return _scribe_word_segments(words, part)
-    # Fallback: no speech word. The vendor's own text is kept without its bracketed event tokens, because the
-    # cues come from words[] and must appear exactly once.
-    segs = [
-        Segment(part.start + s["start"], part.start + s["end"], _scribe_speaker(s), text)
-        for s in raw.get("segments", [])
-        if (text := _strip_event_tokens(s.get("text") or ""))
-    ]
-    if not segs:
-        segs = _untimed(_strip_event_tokens(raw.get("text") or ""), part, notes)
-    if segs and not words and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
+    # Fallback: no speech word. The vendor's own text is kept verbatim; a bracket token is removed only when
+    # words[] yields a cue segment with the same text (each cue must appear exactly once), otherwise no cue
+    # segment would carry it and removing it would lose the cue. Each cue is counted per part and consumed
+    # as its token is stripped, so a repeated token is stripped no more often than its cue is emitted.
+    cues = _scribe_cue_texts(words)
+    segs = _scribe_fallback_segments(raw, part, cues, notes)
+    # The no-words note only applies when words[] carried nothing: not when it held cues (the cue words are
+    # usable data) and not when every word was skipped (the skip note already explains that loss).
+    if segs and not words and not skipped and notes is not None and ELEVENLABS_NO_WORDS_NOTE not in notes:
         notes.append(ELEVENLABS_NO_WORDS_NOTE)
     for w in words:
         cue = _cue_text(w["word"]) if _scribe_is_cue(w, w["word"].strip()) else ""
