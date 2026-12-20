@@ -13,6 +13,7 @@ from asr_pilot.normalize import (
     VendorResponseError,
     extract_response_text,
     from_deepgram,
+    from_elevenlabs_native,
     from_gemini_raw,
     from_gemini_text,
     from_openai_diarized,
@@ -910,3 +911,89 @@ def test_scribe_blank_word_beside_a_cue_word_adds_no_note():
            "words": [{"word": " ", "start": 0, "end": 1}, _cue_word()]}
     from_openrouter_stt(raw, part(), notes)
     assert notes == []
+
+
+# ---- native ElevenLabs Speech to Text ---------------------------------------------------------------
+
+def _nw(text, start, end, speaker="speaker_0", kind="word", logprob=-0.1):
+    w = {"text": text, "start": start, "end": end, "type": kind, "logprob": logprob}
+    if speaker is not None:
+        w["speaker_id"] = speaker
+    return w
+
+
+def native_raw():
+    return {
+        "language_code": "eng", "language_probability": 0.99, "text": "Hello there. (applause) Yes.",
+        "words": [
+            _nw("Hello", 0.0, 0.4, logprob=0.0),
+            _nw(" ", 0.4, 0.5, kind="spacing", logprob=0.0),
+            _nw("there.", 0.5, 0.9, logprob=-0.6931471805599453),
+            _nw("(applause)", 1.0, 1.6, speaker=None, kind="audio_event", logprob=-0.2),
+            _nw("Yes.", 3.0, 3.4, speaker="speaker_1", logprob=-2.0),
+        ],
+    }
+
+
+def test_native_elevenlabs_words_become_speaker_segments_with_mean_confidence_and_one_cue():
+    segs = from_elevenlabs_native(native_raw(), part())
+    assert [(s.start, s.end, s.speaker, s.text, s.kind) for s in segs] == [
+        (0.0, 0.9, "Speaker 1", "Hello there.", "speech"),
+        (1.0, 1.6, None, "applause", "cue"),
+        (3.0, 3.4, "Speaker 2", "Yes.", "speech"),
+    ]
+    assert segs[0].confidence == pytest.approx((1.0 + 0.5) / 2, abs=1e-4)  # exp(0) and exp(-ln 2)
+    assert segs[1].confidence is None  # a cue is not a word
+    assert segs[2].confidence == pytest.approx(math.exp(-2.0), abs=1e-4)
+
+
+def test_native_elevenlabs_confidence_is_clipped_and_bad_logprobs_give_none():
+    raw = {"words": [_nw("a", 0.0, 0.1, logprob=0.5), _nw("b", 3.0, 3.1, logprob="x"),
+                     _nw("c", 6.0, 6.1, logprob=float("-inf")), _nw("d", 9.0, 9.1, logprob=None)]}
+    segs = from_elevenlabs_native(raw, part())
+    assert [s.confidence for s in segs] == [1.0, None, 0.0, None]
+
+
+def test_native_elevenlabs_adds_no_unstable_labels_note_for_a_single_request():
+    t = normalize(CONTENDERS["elevenlabs-scribe-v3-native"], [(part(), native_raw())])
+    assert not any("restart" in n for n in t.notes)
+    assert any(s.speaker == "Speaker 2" for s in t.segments)
+
+
+def test_native_elevenlabs_speaker_names_become_one_sanitised_note_and_labels_stay_generic():
+    raw = native_raw() | {"speaker_names": {"speaker_0": "Chair Smith\x07\n(2)", "speaker_1": "J. Lopez"}}
+    notes: list[str] = []
+    segs = from_elevenlabs_native(raw, part(), notes)
+    assert [n for n in notes if "speaker names" in n] == [
+        "ElevenLabs inferred speaker names (a guess by the vendor, not checked, not used as labels): "
+        "speaker_0 = Chair Smith (2); speaker_1 = J. Lopez"]
+    assert {s.speaker for s in segs if s.kind == "speech"} == {"Speaker 1", "Speaker 2"}
+
+
+def test_native_elevenlabs_without_speech_words_keeps_the_top_level_text_and_the_cue():
+    raw = {"text": "just a blob", "words": [_nw("(laughter)", 2.0, 3.0, speaker=None, kind="audio_event")]}
+    notes: list[str] = []
+    segs = from_elevenlabs_native(raw, part(), notes)
+    assert [(s.kind, s.text, s.timed) for s in segs] == [("speech", "just a blob", False), ("cue", "laughter", True)]
+
+
+def test_native_elevenlabs_skips_words_without_times_with_a_note_and_never_crashes():
+    raw = {"words": [_nw("ok", 0.0, 0.2), {"text": "bad", "type": "word", "start": None, "end": None},
+                     "junk", {"type": "word"}]}
+    notes: list[str] = []
+    segs = from_elevenlabs_native(raw, part(), notes)
+    assert [s.text for s in segs] == ["ok"]
+    assert notes == ["ElevenLabs: skipped 1 words with missing timestamps"]
+    assert from_elevenlabs_native({}, part()) == []
+
+
+def test_native_elevenlabs_both_contenders_use_the_same_parser():
+    for cid in ("elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native"):
+        t = normalize(CONTENDERS[cid], [(part(), native_raw())])
+        assert t.contender_id == cid and len(t.segments) == 3
+
+
+def test_native_elevenlabs_in_several_parts_keeps_the_restart_note():
+    p0, p1 = part(0, 0.0, 600.0), part(1, 600.0, 1200.0)
+    t = normalize(CONTENDERS["elevenlabs-scribe-v3-native"], [(p0, native_raw()), (p1, native_raw())])
+    assert any("restart" in n for n in t.notes)

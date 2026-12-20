@@ -17,6 +17,9 @@ class Segment:
     text: str
     kind: str = "speech"  # "speech" or "cue" (non-speech sound)
     timed: bool = True  # False: the vendor gave no timing; start is only the part start
+    # Mean of the vendor's per-word confidence over the segment, when it gave one. Not written when None,
+    # so a transcript from a vendor without word confidence serializes exactly as before.
+    confidence: float | None = None
 
 
 @dataclass
@@ -26,7 +29,11 @@ class Transcript:
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> JSON:
-        return asdict(self)
+        data = asdict(self)
+        for segment in data["segments"]:
+            if segment["confidence"] is None:
+                del segment["confidence"]
+        return data
 
     @classmethod
     def from_dict(cls, data: JSON) -> Transcript:

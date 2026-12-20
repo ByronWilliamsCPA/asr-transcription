@@ -24,8 +24,10 @@ BASE = CONTENDERS["deepgram-nova-3"]
 
 
 def test_book_contender_is_registered_after_the_original_six():
-    assert list(CONTENDERS)[-1] == "deepgram-nova-3-book"
-    assert len(CONTENDERS) == 7
+    ids = list(CONTENDERS)
+    assert ids[6] == "deepgram-nova-3-book"
+    assert ids[7:] == ["elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native"]  # added after it
+    assert len(CONTENDERS) == 9
 
 
 def test_book_contender_calls_deepgram_exactly_like_the_baseline():
@@ -144,7 +146,7 @@ def test_original_contenders_keep_the_exact_sidecar_they_always_had(tmp_path):
     """#CRITICAL: the paid caches under results/full were written with exactly this dict."""
     part = Part(0, 0.0, 7224.372, tmp_path / "work.mp3")
     for cid, c in CONTENDERS.items():
-        if cid == BOOK.id:
+        if cid == BOOK.id or c.api == "elevenlabs_stt":  # the native sidecar adds request_fields on purpose
             continue
         for hints in (None, [], ["Lobdell"]):
             meta = _meta_for(c, part, "whole", hints)

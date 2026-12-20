@@ -15,7 +15,7 @@ from .audio import Part
 from .audit import RESULT_FILES
 from .contenders import DEFAULT_HINTS_FILE, Contender
 from .schema import JSON
-from .vendors import CALLERS, ApiError, with_retries
+from .vendors import CALLERS, LAST_RESPONSE_INFO, ApiError, elevenlabs_field_names, with_retries
 
 
 def _log(path: Path, record: JSON) -> None:
@@ -43,6 +43,9 @@ def _meta_for(c: Contender, part: Part, parts_mode: str, hints: list[str] | None
         if hints is None:
             raise ValueError(f"{c.id} uses its own hints file; pass the hints so the cache can be checked")
         meta["hints_sha256"] = hashlib.sha256("\n".join(hints).encode()).hexdigest()
+    if c.api == "elevenlabs_stt":
+        # Field names only (never values): changing the request makes the paid cache stale.
+        meta["request_fields"] = elevenlabs_field_names()
     return meta
 
 
@@ -158,9 +161,12 @@ def run_contender(
         meta_path.unlink(missing_ok=True)
         _write_atomic(raw_path, json.dumps(raw))
         _write_atomic(meta_path, json.dumps(expected))
-        _log(log_path, {"contender": c.id, "part": part.index, "cached": False,
+        record: JSON = {"contender": c.id, "part": part.index, "cached": False,
                         "seconds": round(time.monotonic() - t0, 2),
-                        "audio_seconds": round(part.end - part.start, 2)})
+                        "audio_seconds": round(part.end - part.start, 2)}
+        if c.id in LAST_RESPONSE_INFO:  # status and allow-listed headers of the call just made
+            record["response"] = LAST_RESPONSE_INFO.pop(c.id)
+        _log(log_path, record)
         raws.append(raw)
     minutes = sum(p.end - p.start for p in parts) / 60
     summary = {

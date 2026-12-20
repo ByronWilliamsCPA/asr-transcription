@@ -9,6 +9,8 @@ from asr_pilot.contenders import CONTENDERS
 from asr_pilot.vendors import (
     ApiError,
     call_deepgram,
+    call_elevenlabs,
+    LAST_RESPONSE_INFO,
     call_openai,
     call_openrouter_responses,
     call_openrouter_stt,
@@ -236,3 +238,64 @@ def test_error_body_is_capped_at_4_kb():
     with pytest.raises(ApiError) as caught:
         _check(httpx.Response(200, text="z" * 50_000))
     assert 4000 <= len(caught.value.body) <= 4096 + 100
+
+
+def _fields(body: bytes) -> list[tuple[str, str]]:
+    """(name, value) of each non-file multipart field, in order."""
+    import re
+
+    out = []
+    for chunk in body.split(b"--")[1:]:
+        m = re.search(rb'name="([^"]+)"(?!; filename)\r\n\r\n(.*?)\r\n$', chunk, re.S)
+        if m and b"filename=" not in chunk.split(b"\r\n\r\n")[0]:
+            out.append((m.group(1).decode(), m.group(2).decode()))
+    return out
+
+
+def test_elevenlabs_request_is_one_multipart_post_with_the_documented_fields(part):
+    seen = {}
+    raw = call_elevenlabs(client_for(capture(seen, httpx.Response(200, json={"text": "x", "words": []}))),
+                          "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, ["OPERF", "private equity"])
+    assert str(seen["url"]) == "https://api.elevenlabs.io/v1/speech-to-text"
+    assert seen["headers"]["xi-api-key"] == "xi-test"
+    assert "authorization" not in seen["headers"]
+    assert seen["headers"]["content-type"].startswith("multipart/form-data")
+    fields = _fields(seen["body"])
+    assert dict(fields) | {"keyterms": ""} == {
+        "model_id": "scribe_v3", "diarize": "true", "timestamps_granularity": "word",
+        "tag_audio_events": "true", "language_code": "eng", "infer_speaker_names": "true", "keyterms": ""}
+    assert [v for k, v in fields if k == "keyterms"] == ["OPERF", "private equity"]  # one repeated field per term
+    assert b'name="file"; filename="a.mp3"' in seen["body"] and b"ID3fake" in seen["body"]
+    assert raw == {"text": "x", "words": []}
+
+
+def test_elevenlabs_request_never_sends_the_fields_that_were_ruled_out(part):
+    seen = {}
+    call_elevenlabs(client_for(capture(seen, httpx.Response(200, json={"words": []}))),
+                    "xi-test", CONTENDERS["elevenlabs-scribe-v2-native"], part, [])
+    names = {k for k, _ in _fields(seen["body"])}
+    for banned in ("num_speakers", "temperature", "seed", "entity_redaction", "use_speaker_library", "webhook",
+                   "additional_formats", "keyterms"):
+        assert banned not in names
+    assert dict(_fields(seen["body"]))["model_id"] == "scribe_v2"
+
+
+def test_elevenlabs_keeps_only_allow_listed_response_headers(part):
+    LAST_RESPONSE_INFO.clear()
+    response = httpx.Response(200, json={"words": []}, headers={
+        "request-id": "req_1", "character-cost": "300", "x-ratelimit-remaining": "7",
+        "current-concurrent-requests": "1", "set-cookie": "session=abc", "x-secret": "no"})
+    call_elevenlabs(client_for(lambda r: response), "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, [])
+    info = LAST_RESPONSE_INFO["elevenlabs-scribe-v3-native"]
+    assert info["status"] == 200
+    assert info["headers"] == {"request-id": "req_1", "character-cost": "300", "x-ratelimit-remaining": "7",
+                               "current-concurrent-requests": "1", "content-length": "12",
+                               "content-type": "application/json"}
+
+
+def test_elevenlabs_error_raises_api_error_without_the_key_in_the_message(part):
+    with pytest.raises(ApiError) as exc:
+        call_elevenlabs(client_for(lambda r: httpx.Response(422, json={"detail": {"status": "invalid_parameters"}})),
+                        "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, [])
+    assert exc.value.status_code == 422 and "invalid_parameters" in exc.value.body
+    assert "xi-test" not in str(exc.value)

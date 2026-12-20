@@ -36,8 +36,14 @@ def describe_shape(obj, depth: int = 4):
     return type(obj).__name__
 
 
-def _select(name: str) -> list[str]:
+def _select(name: str, for_run: bool = False) -> list[str]:
+    """Contender ids for a name. For `run`, `all` leaves out explicit-only (paid, experimental) contenders."""
     if name == "all":
+        if for_run:
+            skipped = [cid for cid, c in CONTENDERS.items() if c.explicit_only]
+            if skipped:
+                print(f"run all: skipping {', '.join(skipped)} (explicit id only, run it by name)", file=sys.stderr)
+            return [cid for cid, c in CONTENDERS.items() if not c.explicit_only]
         return list(CONTENDERS)
     if name not in CONTENDERS:
         raise SystemExit(f"unknown contender {name!r}; choose from: all, {', '.join(CONTENDERS)}")
@@ -138,7 +144,7 @@ def cmd_run(args) -> int:
     failed = []
     # httpx's default 5 s timeout would fail every long vendor call, so pass vendors.TIMEOUT.
     with httpx.Client(timeout=TIMEOUT) as client:
-        for cid in _select(args.contender):
+        for cid in _select(args.contender, for_run=True):
             c = CONTENDERS[cid]
             try:
                 require_keys(keys, [KEY_FOR_VENDOR[c.vendor]])

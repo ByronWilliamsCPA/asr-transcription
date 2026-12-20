@@ -16,6 +16,7 @@ OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions"
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 OPENROUTER_RESPONSES_URL = "https://openrouter.ai/api/v1/responses"
+ELEVENLABS_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 TIMEOUT = httpx.Timeout(1500.0, connect=30.0)
 RETRYABLE = {429, 500, 502, 503}
 
@@ -160,11 +161,63 @@ def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part
     return _check(response)
 
 
+ELEVENLABS_FIXED_FIELDS: dict[str, str] = {
+    "diarize": "true",
+    "timestamps_granularity": "word",
+    "tag_audio_events": "true",
+    "language_code": "eng",  # ISO-639-3; the docs accept ISO-639-1 or ISO-639-3
+    "infer_speaker_names": "true",  # experiment: the docs allow it with diarize, free "for now"
+}
+# Response headers worth keeping in the run log: a header is kept when its name contains one of these words
+# (request id, cost, limit, concurrency, credits, quota, usage, plus length, type and date). An allow-list by
+# name, so cookies and anything else that could carry a credential or account detail are never written.
+ELEVENLABS_LOGGED_WORDS = ("request-id", "cost", "limit", "concurren", "credit", "quota", "usage", "retry-after",
+                           "content-length", "content-type", "date")
+LAST_RESPONSE_INFO: dict[str, JSON] = {}  # contender id -> {"status", "headers"} of its latest call
+
+
+def elevenlabs_field_names() -> list[str]:
+    """The multipart field names a request can carry (names only), recorded in the sidecar.
+
+    "keyterms" is listed although it is left out when the hints file has no terms: the sidecar describes the
+    request shape, and `build` does not load the hints for a contender that uses the default file.
+    """
+    return sorted(["model_id", *ELEVENLABS_FIXED_FIELDS, "keyterms"])
+
+
+def elevenlabs_form(c: Contender, hints: list[str]) -> JSON:
+    # Deliberately NOT sent: num_speakers, temperature, seed, entity_redaction, use_speaker_library, webhook,
+    # additional_formats. A list value becomes one repeated "keyterms" multipart field per term.
+    data: JSON = {"model_id": c.model, **ELEVENLABS_FIXED_FIELDS}
+    if hints:
+        data["keyterms"] = hints
+    return data
+
+
+def call_elevenlabs(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
+    # Native Speech to Text takes the whole file in one request (limit 5 GB / 15 h per the docs).
+    # #ASSUME: the request fields above are accepted together. #VERIFY: the 2026-12-20 smoke run
+    # (.superpowers/sdd/native-elevenlabs-smoke-report.md).
+    with part.path.open("rb") as fh:
+        response = client.post(
+            ELEVENLABS_URL,
+            headers={"xi-api-key": key},
+            data=elevenlabs_form(c, hints),
+            files={"file": (part.path.name, fh, "audio/mpeg")},
+        )
+    LAST_RESPONSE_INFO[c.id] = {
+        "status": response.status_code,
+        "headers": {n: v for n, v in response.headers.items() if any(w in n.lower() for w in ELEVENLABS_LOGGED_WORDS)},
+    }
+    return _check(response)
+
+
 CALLERS: dict[str, Callable[..., JSON]] = {
     "openai_transcriptions": call_openai,
     "deepgram_listen": call_deepgram,
     "openrouter_stt": call_openrouter_stt,
     "openrouter_responses": call_openrouter_responses,
+    "elevenlabs_stt": call_elevenlabs,
 }
 
 

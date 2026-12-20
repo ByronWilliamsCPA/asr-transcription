@@ -111,3 +111,13 @@ def test_load_keys_for_redaction_falls_back_on_oserror(tmp_path, monkeypatch):
     path = write_env(tmp_path, "DEEPGRAM_API_KEY=dg1\n")
     assert env_mod.load_keys_for_redaction(environ={"OPENAI_API_KEY": "oa1"}, env_file=path) == {
         "OPENAI_API_KEY": "oa1"}
+
+
+def test_elevenlabs_key_is_a_known_name_read_from_file_and_environment(tmp_path):
+    from asr_pilot.env import KEY_NAMES
+
+    assert "ELEVENLABS_API_KEY" in KEY_NAMES
+    path = write_env(tmp_path, "OTHER=nope\nELEVENLABS_API_KEY=xi-file\n")
+    assert parse_env_file(path) == {"ELEVENLABS_API_KEY": "xi-file"}
+    assert load_keys(environ={"ELEVENLABS_API_KEY": " xi-env\n"}, env_file=path) == {"ELEVENLABS_API_KEY": "xi-env"}
+    assert redact("header xi-file here", ["xi-file"]) == "header [redacted] here"
