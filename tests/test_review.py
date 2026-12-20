@@ -22,6 +22,7 @@ from asr_pilot.review import (
     ReviewError,
     assign_versions,
     build_passages,
+    limits_text,
     page_hash,
     render_review_page,
     tally,
@@ -965,33 +966,6 @@ def test_bidi_marks_in_a_note_never_reach_the_printout(tmp_path, capsys):
     assert not any(ch in out.out for ch in ("\u200e", "\u200f", "\u061c")) and "left" in out.out
 
 
-def test_a_file_that_reports_no_size_is_still_capped_at_the_limit(tmp_path):
-    """A named pipe has st_size 0, so a size check on the file alone lets any amount through."""
-    if not hasattr(os, "mkfifo"):
-        pytest.skip("no named pipes on this platform")
-    fifo = tmp_path / "answers.pipe"
-    os.mkfifo(fifo)
-    chunk, written = b" " * 65536, []
-    wanted = review.MAX_JSON_BYTES + 8_000_000  # far more than the cap, so a reader that drains it shows
-
-    def feed() -> None:
-        try:
-            with open(fifo, "wb") as out:
-                while sum(written) < wanted:
-                    out.write(chunk)
-                    written.append(len(chunk))
-        except OSError:
-            pass  # BrokenPipeError: the reader stopped at the cap and closed its end, as it should
-
-    writer = threading.Thread(target=feed, daemon=True)
-    writer.start()
-    with pytest.raises(ReviewError, match="too large"):
-        review._read_json(fifo, "answers")
-    writer.join(timeout=10)
-    assert not writer.is_alive()
-    assert sum(written) < review.MAX_JSON_BYTES + 512 * 1024, "the reader must stop at the cap, not drain the pipe"
-
-
 def test_a_file_exactly_at_the_cap_is_read_and_one_byte_more_is_refused(tmp_path):
     body = b'{"x": 1}'
     at_cap, over = tmp_path / "at.json", tmp_path / "over.json"
@@ -1062,15 +1036,250 @@ def test_the_tally_counts_say_passage_once():
     assert "1 of 6 passages answered" in many and "Contains a listed term (3 passages)" in many
 
 
-def test_the_page_tells_the_reviewer_what_it_cannot_hide_and_how_to_keep_the_review_blind():
+# --- fix round 3 ---------------------------------------------------------------------------------------
+
+BANNED_ON_THE_PAGE = ("key-term", "key term", "keyterm", "gives that version away", "give that version away",
+                      "baseline", "book", "boost", "newer", "69-term", "standing", "vocabulary")
+
+
+class HiddenProbe(HTMLParser):
+    """Records whether the text `needle` sits inside an element with the `hidden` attribute."""
+
+    VOID = {"meta", "input", "br", "img", "link", "hr"}
+
+    def __init__(self, needle: str):
+        super().__init__()
+        self.needle, self.stack, self.found, self.hidden_when_found = needle, [], False, False
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.VOID:
+            self.stack.append(any(name == "hidden" or (name == "style" and "display" in (v or ""))
+                                  for name, v in attrs))
+
+    def handle_endtag(self, tag):
+        if tag not in self.VOID and self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        if self.needle in " ".join(data.split()):
+            self.found = True
+            self.hidden_when_found = self.hidden_when_found or any(self.stack)
+
+
+def test_the_blind_panel_has_the_setup_advice_and_a_generic_caution_only():
     passages, _ = build()
     html = render_review_page(passages)
     text = " ".join(" ".join(collect(html).text).split())
     for needed in ("separate, empty folder", "review-key.json", "away from the reviewer",
-                   "do not open other files from the results folder", "public agenda", "spelling",
-                   "key-term list", "folder name", "comparison file"):
+                   "do not open other files from the results folder", "listening to the audio",
+                   "do not try to work out which version is which"):
         assert needed in text, needed
-    # none of that may name a run: the page must still pass the no-names test
     low = html.lower()
-    for word in ("baseline", "book", "nova-3", "deepgram"):
-        assert word not in low, word
+    for banned in BANNED_ON_THE_PAGE:
+        assert banned not in low, banned
+    # no description of HOW a version can be identified
+    for hint in ("public agenda", "folder name", "comparison file", "from the list", "only one version"):
+        assert hint not in low, hint
+
+
+def test_the_blind_panel_is_not_hidden_from_the_reviewer():
+    passages, _ = build()
+    html = render_review_page(passages)
+    for needle in ("separate, empty folder", "do not try to work out which version is which"):
+        probe = HiddenProbe(needle)
+        probe.feed(html)
+        assert probe.found and not probe.hidden_when_found, needle
+    css = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+    assert not re.search(r"\.panel[^{]*\{[^}]*(display: none|visibility: hidden|clip)", css), "a rule hides panels"
+
+
+def _limits_diff(overrides):
+    diff = make_diff(BASE, BOOK)
+    for passage in diff["passages"]:
+        passage.update(overrides.get(passage["id"], {}))
+    return diff
+
+
+def _limits_key():
+    passages, key = build()
+    return key_dict(passages, key)
+
+
+def key_dict(passages, key):
+    return review.key_document(key, passages, SEED, {RUN_BASELINE: "deepgram-nova-3", RUN_BOOK: "deepgram-nova-3-book"})
+
+
+def test_the_organiser_limits_are_computed_from_the_data_not_written_in():
+    text = limits_text(_limits_key(), make_diff(BASE, BOOK), ["Tim Kane", "SAIF", "Raneen Elmer"])
+    assert "2 of 2 passages" in text and "69-term" in text and "7 standing" in text
+    assert "only in the 69-term run" in text
+    listed = [p for p in make_diff(BASE, BOOK)["passages"] if p["involves_listed_term"]]
+    assert len(listed) == 2
+    moved = limits_text(_limits_key(), _limits_diff({listed[0]["id"]: {"terms": {"Tim Kane": ["baseline"]}}}),
+                        ["Tim Kane"])
+    assert "1 of 2 passages" in moved and "only in the 7-term run" in moved
+    assert "2 of 2 passages" not in moved
+    # both listed passages hold their term only in the baseline run's version: the sentence says 0 and 2
+    swapped = limits_text(_limits_key(), _limits_diff({p["id"]: {"terms": {"Tim Kane": ["baseline"]}} for p in listed}),
+                          ["Tim Kane"])
+    assert "version in 0 and only in the 7-term run's in 2 (the rest: 0)" in swapped, swapped
+    assert "version in 2 and only in the 7-term run's in 0 (the rest: 0)" in text, text
+    mixed = limits_text(_limits_key(), _limits_diff({listed[0]["id"]: {"terms": {"Tim Kane": ["baseline", "book"]}}}),
+                        ["Tim Kane"])
+    assert "version in 1 and only in the 7-term run's in 0 (the rest: 1)" in mixed, mixed
+
+
+def test_the_organiser_limits_cover_every_residual_path_and_say_it_is_not_an_accuracy_rate():
+    text = limits_text(_limits_key(), make_diff(BASE, BOOK), ["Tim Kane", "SAIF", "Raneen"])
+    for needed in ("review-key.json", "diff-vs-baseline.json", "transcript.html", "normalized.json",
+                   "docs/superpowers/notes/bookterms-comparison.md", "copy review.html", "empty folder",
+                   "agenda item", "spelling", "balanced", "browser", "not an accuracy rate",
+                   "bound what a blinded result can show", "no word at the marked point"):
+        assert needed in text, needed
+    assert "%" not in text and "\u2014" not in text
+
+
+def test_the_organiser_limits_count_the_other_group_and_run_styles_from_the_diff():
+    diff = make_diff(BASE, BOOK)
+    others = [p for p in diff["passages"] if not p["involves_listed_term"]]
+    assert len(others) == 4  # Renee/Raneen, Cain/Kane, soon deleted, "again" inserted
+    text = limits_text(_limits_key(), diff, ["Raneen Elmer"])
+    assert "1 of 4 passages" in text, text  # only Raneen shares a word with the list
+    both = limits_text(_limits_key(), diff, ["Raneen Elmer", "Tim Kane"])
+    assert "2 of 4 passages" in both, both  # Kane is a word of "Tim Kane" too
+    assert "1 passage has no word at the marked point in the 7-term run and 1 in the 69-term run" in text, text
+    # the counts are per run: emptying one more baseline passage changes only the baseline figure
+    more = _limits_diff({others[0]["id"]: {"baseline_text": " "}})
+    skewed = limits_text(_limits_key(), more, ["Raneen"])
+    assert "2 passages have no word at the marked point in the 7-term run and 1 in the 69-term run" in skewed, skewed
+
+
+def test_the_organiser_limits_say_when_counts_cannot_be_computed():
+    text = limits_text(_limits_key(), None, None)
+    assert "not computed" in text and "not an accuracy rate" in text and "review-key.json" in text
+    assert limits_text(_limits_key(), {"passages": "garbage"}, None).count("not computed") >= 1
+    assert limits_text(_limits_key(), {"passages": [1, None, {"terms": 5}]}, []) != ""
+
+
+def test_review_page_tells_the_organiser_to_copy_the_page_alone_and_prints_the_limits(tmp_path, capsys):
+    write_run(tmp_path)
+    (tmp_path / "config" / "keyterms_book.txt").write_text("# terms\nTim Kane\nSAIF\n")
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 0
+    out = capsys.readouterr().out
+    head = out.split("Limits of this review")[0]  # the organiser's setup message, apart from the limits list
+    assert "copy review.html" in head and "empty folder" in head and "review-key.json" in head
+    assert "reviewer" in head and "out of the reviewer's reach" in head
+    assert "copy review.html" in out and "empty folder" in out and "review-key.json" in out
+    assert "reviewer" in out and "bookterms-comparison.md" in out and "not an accuracy rate" in out
+    assert "2 of 2 passages" in out and "69-term" in out
+
+
+def test_review_tally_prints_the_limits_before_the_numbers(tmp_path, capsys):
+    run, _ = write_run(tmp_path)
+    (tmp_path / "config" / "keyterms_book.txt").write_text("Tim Kane\nSAIF\n")
+    assert main(["--root", str(tmp_path), "review-page", "--seed", "11"]) == 0
+    capsys.readouterr()
+    key = json.loads((run / "review-key.json").read_text())
+    good = {"format": review.ANSWERS_FORMAT, "page_hash": key["page_hash"],
+            "answers": [{"id": key["passages"][0]["id"], "verdict": "a", "note": "", "answered_at": "t"}]}
+    (tmp_path / "good.json").write_text(json.dumps(good))
+    assert main(["--root", str(tmp_path), "review-tally", str(tmp_path / "good.json")]) == 0
+    out = capsys.readouterr().out
+    assert out.index("Limits of this review") < out.index("Review tally:")
+    assert "bound what a blinded result can show" in out and "not an accuracy rate" in out
+    assert "2 of 2 passages" in out
+    assert "up to 1 of 4 passages" in out and "not computed" not in out, out  # the term list reached the tally
+    # without the diff file next to the key the tally still works and says so
+    (run / "diff-vs-baseline.json").unlink()
+    assert main(["--root", str(tmp_path), "review-tally", str(tmp_path / "good.json")]) == 0
+    out = capsys.readouterr().out
+    assert "not computed" in out and "Review tally:" in out
+
+
+def _read_in_a_thread(path, seconds=5):
+    box: dict = {}
+
+    def work():
+        try:
+            box["value"] = review._read_json(path, "answers")
+        except ReviewError as exc:
+            box["error"] = str(exc)
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(timeout=seconds)
+    assert not thread.is_alive(), f"reading {path.name} hung"
+    return box
+
+
+def test_a_regular_file_is_read_and_a_pipe_with_no_writer_or_a_folder_is_refused_without_hanging(tmp_path):
+    good = tmp_path / "ok.json"
+    good.write_text('{"x": 1}')
+    assert _read_in_a_thread(good) == {"value": {"x": 1}}
+    assert "not a regular file" in _read_in_a_thread(tmp_path)["error"]
+    if hasattr(os, "mkfifo"):
+        fifo = tmp_path / "answers.pipe"
+        os.mkfifo(fifo)
+        assert "not a regular file" in _read_in_a_thread(fifo)["error"]  # no writer: a blocking open would hang
+    link = tmp_path / "link.json"
+    link.symlink_to(good)
+    assert _read_in_a_thread(link) == {"value": {"x": 1}}, "a link to a regular file is fine"
+
+
+def test_review_tally_exits_with_a_short_error_on_a_pipe_a_device_and_a_folder(tmp_path, capsys):
+    key_path = tmp_path / "k.json"
+    key_path.write_text(json.dumps(synthetic_key()))
+    targets = [tmp_path]
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(tmp_path / "p")
+        targets.append(tmp_path / "p")
+    if Path("/dev/zero").exists():
+        targets.append(Path("/dev/zero"))
+    for target in targets:
+        done: dict = {}
+        thread = threading.Thread(
+            target=lambda t=target: done.setdefault(
+                "code", main(["--root", str(tmp_path), "review-tally", str(t), "--key", str(key_path)])),
+            daemon=True)
+        thread.start()
+        thread.join(timeout=5)
+        assert not thread.is_alive(), f"review-tally hung on {target}"
+        err = capsys.readouterr().err
+        assert done["code"] == 1 and err.startswith("review-tally:") and "Traceback" not in err and len(err) < 300
+
+
+def test_the_reader_never_asks_for_more_than_the_cap_plus_one_byte(tmp_path, monkeypatch):
+    path = tmp_path / "a.json"
+    path.write_text('{"x": 1}')
+    sizes: list = []
+    real_fdopen = os.fdopen
+
+    class Spy:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.handle.close()
+
+        def read(self, size=-1):
+            sizes.append(size)
+            return self.handle.read(size)
+
+    monkeypatch.setattr(review.os, "fdopen", lambda *a, **k: Spy(real_fdopen(*a, **k)))
+    assert review._read_json(path, "answers") == {"x": 1}
+    assert sizes and all(isinstance(n, int) and 0 < n <= review.MAX_JSON_BYTES + 1 for n in sizes), sizes
+
+
+def test_a_temporary_name_that_already_exists_is_never_reused_or_followed(tmp_path, monkeypatch):
+    run, _ = write_run(tmp_path)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("precious")
+    names = iter(["aaaaaaaaaaaa", "aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd"])
+    monkeypatch.setattr(review.secrets, "token_hex", lambda _n: next(names))
+    (run / ".review.html.aaaaaaaaaaaa.tmp").symlink_to(victim)  # a planted link at the first name
+    review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    assert victim.read_text() == "precious", "an existing temporary name was written through"
+    assert (run / "review.html").read_text().startswith("<!DOCTYPE html>")

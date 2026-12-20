@@ -41,6 +41,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import unicodedata
 from bisect import bisect_right
 from dataclasses import asdict, dataclass
@@ -753,8 +754,8 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 </div>
 <h3>Keeping the review blind</h3>
 <div class="panel">
-<p>This page hides which transcript wrote which version, but it cannot hide everything. To keep the review fair, move this file into a separate, empty folder and do not open other files from the results folder until you have finished. The key file (review-key.json) names every version and should be kept away from the reviewer. The other files next to this page (the comparison file that lists both wordings of each passage, and the readable transcripts) and the folder name also give the answer away.</p>
-<p>Some hints cannot be removed. The agenda item number can be matched against the public agenda. A spelling used the same way in several passages points the same way in each, so settling one passage can settle others. In the "other change" group, some passages have a word from the key-term list in only one version, which gives that version away to anyone who knows the list. Please judge by the audio and by what was said, not by these hints.</p>
+<p>To keep this review blind, copy this file (review.html) on its own into a separate, empty folder and open it from there. Please do not open other files from the results folder until you have finished. The key file (review-key.json) says which version is which and should be kept away from the reviewer.</p>
+<p>Judge each passage by listening to the audio, not by spelling patterns, and do not try to work out which version is which.</p>
 </div>
 </section>
 <section aria-labelledby="audio" data-js-only hidden>
@@ -958,6 +959,130 @@ def write_review(run_dir: Path, baseline_dir: Path, agenda: list[JSON], seed: in
 
 
 # ---------------------------------------------------------------------------------------------------
+# What the review cannot hide (for the organiser: printed by review-page and at the top of review-tally,
+# never put on the page, because it describes how a version can be identified)
+
+_TERM_STOPWORDS = frozenset({"the", "and", "for"})
+DIFF_FILE = "diff-vs-baseline.json"
+BASELINE_RUN_TEXT = "7-term run"
+BOOK_RUN_TEXT = "69-term run"
+
+
+def _optional_diff(folder: Path) -> JSON | None:
+    """The diff file next to the key, or None if it is missing or unusable (the counts are then skipped)."""
+    try:
+        return _read_json(folder / DIFF_FILE, "comparison")
+    except ReviewError:
+        return None
+
+
+def _residual_counts(diff: JSON | None, terms: list[str] | None) -> dict[str, int] | None:
+    passages = diff.get("passages") if isinstance(diff, dict) else None
+    if not isinstance(passages, list):
+        return None
+    rows = [p for p in passages if isinstance(p, dict)]
+
+    def text(row: JSON, name: str) -> str:
+        value = row.get(name)
+        return value if isinstance(value, str) else ""
+
+    def runs_with_a_listed_term(row: JSON) -> set[str]:
+        found = row.get("terms")
+        if not isinstance(found, dict):
+            return set()
+        return {run for value in found.values() if isinstance(value, list) for run in value if isinstance(run, str)}
+
+    listed = [r for r in rows if r.get("involves_listed_term") is True]
+    other = [r for r in rows if r.get("involves_listed_term") is not True]
+    counts = {
+        "listed": len(listed),
+        "listed_book_only": sum(1 for r in listed if runs_with_a_listed_term(r) == {RUN_BOOK}),
+        "listed_baseline_only": sum(1 for r in listed if runs_with_a_listed_term(r) == {RUN_BASELINE}),
+        "other": len(other),
+        "empty_baseline": sum(1 for r in rows if not text(r, "baseline_text").strip()),
+        "empty_book": sum(1 for r in rows if not text(r, "book_text").strip()),
+    }
+    if terms is not None:
+        vocabulary = {t for term in terms for t in tokens(term) if len(t) > 2 and t not in _TERM_STOPWORDS}
+        counts["other_book_word"] = sum(
+            1 for r in other
+            if set(tokens(text(r, "book_text"))) & vocabulary and not set(tokens(text(r, "baseline_text"))) & vocabulary)
+    return counts
+
+
+def _balance(key: JSON) -> dict[str, tuple[int, int]]:
+    """group -> (passages where Version A is the baseline, passages), from the key."""
+    out = {GROUP_LISTED: [0, 0], GROUP_OTHER: [0, 0]}
+    entries = key.get("passages")
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict) and entry.get("group") in out:
+            out[entry["group"]][1] += 1
+            out[entry["group"]][0] += entry.get("a") == RUN_BASELINE
+    return {group: (a, n) for group, (a, n) in out.items()}
+
+
+def limits_text(key: JSON, diff: JSON | None, terms: list[str] | None) -> str:
+    """The honest list of what a reader of the page, or a person with the repository, can still work out.
+
+    Counts come from the diff file (and the term list, for the other-change group) and from the key, never
+    from constants, so they stay true for another meeting. Without the diff file they are marked "not computed".
+    """
+    counts = _residual_counts(diff, terms)
+    balance = _balance(key)
+    runs = "the baseline run was given the 7 standing terms in config/keyterms.txt"
+    lines = [
+        "Limits of this review (read before the numbers). They bound what a blinded result can show: the "
+        "tally below is one reviewer's judgments, not an accuracy rate.",
+        f"- Runs: {runs}; the key-term run was given the 69-term list (the {BOOK_RUN_TEXT}). The baseline is "
+        f"the {BASELINE_RUN_TEXT}.",
+        "- Files: the key file and the other files in the run folder (diff-vs-baseline.json, transcript.html, "
+        "normalized.json, raw/, summary.json and the folder names) name the runs and both wordings. For a "
+        "blinded review, copy review.html alone into an empty folder and keep review-key.json out of the "
+        "reviewer's reach.",
+        "- Repository notes, such as docs/superpowers/notes/bookterms-comparison.md, list both runs' wording at "
+        "these timestamps, with earlier judgments.",
+    ]
+    if counts is None:
+        lines += [f"- Counts of which run holds a listed term, and of empty marked points: not computed "
+                  f"(the comparison file {DIFF_FILE} was not found next to the key, or could not be read)."]
+    else:
+        n, book, base = counts["listed"], counts["listed_book_only"], counts["listed_baseline_only"]
+        lines += [
+            f"- 'Contains a listed term' group ({_passages(n)}): the listed term appears only in the {BOOK_RUN_TEXT}'s "
+            f"version in {book} and only in the {BASELINE_RUN_TEXT}'s in {base} (the rest: {n - book - base}). A "
+            f"reviewer who knows or guesses the 69-term list can pick out the {BOOK_RUN_TEXT}'s version in about "
+            f"{book} of {_passages(n)}, so read this group's results with that limit in mind.",
+        ]
+        if "other_book_word" in counts:
+            lines += [f"- 'Other change' group ({_passages(counts['other'])}): the {BOOK_RUN_TEXT}'s changed words "
+                      f"share a word with the list, and the {BASELINE_RUN_TEXT}'s do not, in up to "
+                      f"{counts['other_book_word']} of {_passages(counts['other'])}."]
+        else:
+            lines += ["- 'Other change' group: the count of passages that share a word with the 69-term list "
+                      "is not computed (the term list was not found)."]
+        empty = counts["empty_baseline"]
+        lines += [f"- Run style: {_passages(empty)} {'has' if empty == 1 else 'have'} no word at the marked point in "
+                  f"the {BASELINE_RUN_TEXT} and {counts['empty_book']} in the {BOOK_RUN_TEXT}; an empty marked "
+                  "point can point to a run."]
+    lines += [
+        "- The agenda item numbers can be matched against the public agenda, which hints at the topic and the "
+        "spelling.",
+        "- Spelling consistency: once one passage is settled, a consistent spelling elsewhere settles others.",
+        f"- Balance: Version A is the baseline in {balance[GROUP_LISTED][0]} of {balance[GROUP_LISTED][1]} "
+        f"listed-term passages and {balance[GROUP_OTHER][0]} of {balance[GROUP_OTHER][1]} other-change passages. "
+        "The split is balanced within each group, so once most of a group is settled the rest is constrained.",
+        "- Saved answers sit in the browser's local storage, shared by pages opened from file:// (verdicts and "
+        "notes only, never which run is which).",
+    ]
+    return "\n".join(lines)
+
+
+def organiser_limits(run_dir: Path, terms: list[str] | None) -> str:
+    """limits_text for the files review-page just wrote."""
+    return limits_text(_read_json(run_dir / "review-key.json", "key"), _optional_diff(run_dir), terms)
+
+
+# ---------------------------------------------------------------------------------------------------
 # Tally
 
 OUTCOMES = (
@@ -1107,12 +1232,13 @@ def _passages(n: int) -> str:
     return f"{n} passage" if n == 1 else f"{n} passages"
 
 
-def format_tally(result: Tally) -> str:
+def format_tally(result: Tally, limits: str = "") -> str:
     total = sum(result.totals.values())
     unanswered = sum(c["unanswered"] for c in result.counts.values())
     overall = {name: sum(c[name] for c in result.counts.values()) for name, _ in OUTCOMES}
     runs = result.runs
     lines = [
+        *([limits, ""] if limits else []),
         f"Review tally: {total - unanswered} of {_passages(total)} answered.",
         f"These are one reviewer's judgments on {_passages(total)} where two runs differ. They are not an "
         f"accuracy rate over the transcript, and no improvement is claimed. {SPOT_TERMS_NOTE}, so the "
@@ -1136,14 +1262,24 @@ def format_tally(result: Tally) -> str:
 
 
 def _read_json(path: Path, label: str) -> JSON:
-    """A JSON object from `path`, or a ReviewError; never an uncaught exception on hostile input.
+    """A JSON object from a regular file, or a ReviewError; never an uncaught exception on hostile input.
 
-    At most MAX_JSON_BYTES + 1 bytes are read, whatever the file reports as its size: a named pipe or a
-    device has no size, so a size check on the file alone would let any amount through.
+    The file is opened without blocking (a named pipe with no writer would otherwise hang the open) and
+    checked on the open handle, so a pipe, a device or a folder is refused instead of read, with no gap
+    between the check and the read. At most MAX_JSON_BYTES + 1 bytes are read, whatever the size says.
     """
     try:
-        with path.open("rb") as handle:
-            raw = handle.read(MAX_JSON_BYTES + 1)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
+        try:
+            regular = stat.S_ISREG(os.fstat(fd).st_mode)
+        except OSError:
+            os.close(fd)
+            raise
+        if not regular:
+            os.close(fd)
+            raise ReviewError(f"the {label} file is not a regular file; not reading it")
+        with os.fdopen(fd, "rb") as stream:
+            raw = stream.read(MAX_JSON_BYTES + 1)
         if len(raw) > MAX_JSON_BYTES:
             raise ReviewError(f"the {label} file is too large (over {MAX_JSON_BYTES} bytes); not reading it")
         data = json.loads(raw.decode("utf-8"))
@@ -1156,5 +1292,7 @@ def _read_json(path: Path, label: str) -> JSON:
     return data
 
 
-def tally_files(answers_path: Path, key_path: Path) -> str:
-    return format_tally(tally(_read_json(answers_path, "answers"), _read_json(key_path, "key")))
+def tally_files(answers_path: Path, key_path: Path, terms: list[str] | None = None) -> str:
+    key = _read_json(key_path, "key")
+    result = tally(_read_json(answers_path, "answers"), key)
+    return format_tally(result, limits_text(key, _optional_diff(key_path.parent), terms))
