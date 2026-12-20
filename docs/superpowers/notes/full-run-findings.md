@@ -4,6 +4,8 @@ Scope: `asr-pilot run all` on the full 7224.372 s recording with live keys, then
 Four of six contenders ran. Both OpenRouter contenders failed with HTTP 402 (account balance), as
 expected from the smoke run; they were not retried and no code was changed for them.
 
+Update 2026-12-20: both OpenRouter contenders have since run on the full recording; see `REPORT.md` and `scoring-evidence.md`.
+
 ## Per-contender results
 
 | Contender | Result | Parts | Mode | Fallback | Audio min | Wall s | Est. cost USD | Reported cost | Words | Segments |

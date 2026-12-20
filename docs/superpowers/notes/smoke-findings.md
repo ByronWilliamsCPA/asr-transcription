@@ -3,6 +3,8 @@
 Scope: prep of the real recording, then `asr-pilot run all --smoke` (5-minute clip) with live keys.
 Four of six contenders ran. Both OpenRouter contenders are blocked by account balance, not by code.
 
+Update 2026-12-20: both OpenRouter contenders have since run on the full recording; see `REPORT.md` and `scoring-evidence.md`.
+
 ## Prep
 
 - Source: `10.21.26-OIC-Audio.mp3`, 46,637,028 bytes, sha256 `97a72fe1b701e5f02ef97fdcbb792e479bd2ed3556456e58213835bdf0da9242`.
@@ -57,8 +59,13 @@ No doc-guided retry was possible, so this is not counted as two failed attempts.
 ## Contender slugs, prices and OpenAI facts
 
 - OpenRouter listing (public `/api/v1/models`): `google/gemini-3.5-flash` and `elevenlabs/scribe-v2` exist.
-  Gemini audio input is priced per token ($3 per million audio tokens), so `price_per_min` stays None and the
-  run summary uses the reported `usage.cost`. Scribe v2 is $0.0000611 per second, about $0.0037 per minute.
+  Gemini audio input is priced per token ($3 per million audio tokens). When this note was written
+  `price_per_min` was left None and the run summary used the reported `usage.cost`. Later, commit ef42064 set
+  Gemini to 0.0194 USD per minute, taken from one smoke run. The full run then reported $1.5150 for 7224 s,
+  about 0.0126 USD per minute, so the registry value is higher than the full-run rate (one smoke run is a
+  weak basis for a per-minute price). Scribe v2 is $0.0000611 per second, about $0.0037 per minute in the
+  registry; the full run reported $0.5418 for 7224 s, about 0.0045 USD per minute, also above the registry
+  value. `reported_cost_usd` in `summary.json` is the authoritative figure for both.
 - OpenAI pricing page: whisper-1 $0.006, gpt-transcribe $0.0045, gpt-4o-transcribe-diarize $0.006 per minute.
   Changed: diarize None to 0.006. Deepgram Nova-3 $0.0043 plus keyterm $0.0013 equals the existing 0.0056.
 - OpenAI deprecations page: whisper-1 is deprecated with shutdown 2027-02-26; replacements `gpt-live-transcribe` or `gpt-transcribe`.

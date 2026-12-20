@@ -217,7 +217,7 @@ The brief asked to mark each control term "would add in production, withheld for
 
 The proposed list (`config/keyterms_book.proposed.txt`, since adopted into `config/keyterms_book.txt`; see the update at the top): 69 terms, 291 estimated tokens, using the repo's pessimistic estimator (`ceil(letters / 3)` per word, minimum 1). The additions cost 51 tokens. There are no duplicates (case-insensitive) and no control terms. The vendor's own tokenizer is not published, so a smoke call is still the real check before anyone wires the file in.
 
-Next step if the owner approves: wire the proposed file into a new contender or replace `BOOK_HINTS_FILE`, run it on the 10/21 audio, and read three things: the NFI-ODCE, ACWI IMI and INV mis-hearings (expected gains), the insertion probes (the Meketa team, Aksia, Fergusson, Larrieu, EAFE, CSF should not appear), and any change in the five unboosted control terms (should be none).
+Next step as it was framed: wire the proposed file into a new contender or replace `BOOK_HINTS_FILE`, run it on the 10/21 audio, and read three things: the NFI-ODCE, ACWI IMI and INV mis-hearings (expected gains), the insertion probes (the Meketa team, Aksia, Fergusson, Larrieu, EAFE, CSF should not appear), and any change in the five unboosted control terms (should be none). The list was adopted in commit e53e772 and the 10/21 run was made; the results are in `bookterms-comparison.md`.
 
 ## Limitations
 
