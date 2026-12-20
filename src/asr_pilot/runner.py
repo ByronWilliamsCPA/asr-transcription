@@ -45,7 +45,7 @@ def _meta_for(c: Contender, part: Part, parts_mode: str, hints: list[str] | None
         meta["hints_sha256"] = hashlib.sha256("\n".join(hints).encode()).hexdigest()
     if c.api == "elevenlabs_stt":
         # Field names only (never values): changing the request makes the paid cache stale.
-        meta["request_fields"] = elevenlabs_field_names()
+        meta["request_fields"] = elevenlabs_field_names(c)
     return meta
 
 

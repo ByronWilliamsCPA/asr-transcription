@@ -176,19 +176,24 @@ ELEVENLABS_LOGGED_WORDS = ("request-id", "cost", "limit", "concurren", "credit",
 LAST_RESPONSE_INFO: dict[str, JSON] = {}  # contender id -> {"status", "headers"} of its latest call
 
 
-def elevenlabs_field_names() -> list[str]:
+def _elevenlabs_fixed_fields(c: Contender) -> dict[str, str]:
+    """The fixed fields this contender sends: `tag_audio_events` is dropped when the contender leaves it at the default."""
+    return {k: v for k, v in ELEVENLABS_FIXED_FIELDS.items() if c.tag_audio_events or k != "tag_audio_events"}
+
+
+def elevenlabs_field_names(c: Contender) -> list[str]:
     """The multipart field names a request can carry (names only), recorded in the sidecar.
 
     "keyterms" is listed although it is left out when the hints file has no terms: the sidecar describes the
     request shape, and `build` does not load the hints for a contender that uses the default file.
     """
-    return sorted(["model_id", *ELEVENLABS_FIXED_FIELDS, "keyterms"])
+    return sorted(["model_id", *_elevenlabs_fixed_fields(c), "keyterms"])
 
 
 def elevenlabs_form(c: Contender, hints: list[str]) -> JSON:
     # Deliberately NOT sent: num_speakers, temperature, seed, entity_redaction, use_speaker_library, webhook,
     # additional_formats. A list value becomes one repeated "keyterms" multipart field per term.
-    data: JSON = {"model_id": c.model, **ELEVENLABS_FIXED_FIELDS}
+    data: JSON = {"model_id": c.model, **_elevenlabs_fixed_fields(c)}
     if hints:
         data["keyterms"] = hints
     return data

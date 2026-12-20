@@ -556,6 +556,7 @@ PARSERS = {
     "elevenlabs-scribe-v2": from_openrouter_stt,
     "elevenlabs-scribe-v3-native": from_elevenlabs_native,
     "elevenlabs-scribe-v2-native": from_elevenlabs_native,
+    "elevenlabs-scribe-v3-native-defaults": from_elevenlabs_native,
     "gemini-3-5-flash": from_gemini_raw,
 }
 

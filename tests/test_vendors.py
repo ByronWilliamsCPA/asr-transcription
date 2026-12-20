@@ -10,6 +10,7 @@ from asr_pilot.vendors import (
     ApiError,
     call_deepgram,
     call_elevenlabs,
+    elevenlabs_field_names,
     LAST_RESPONSE_INFO,
     call_openai,
     call_openrouter_responses,
@@ -299,3 +300,24 @@ def test_elevenlabs_error_raises_api_error_without_the_key_in_the_message(part):
                         "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, [])
     assert exc.value.status_code == 422 and "invalid_parameters" in exc.value.body
     assert "xi-test" not in str(exc.value)
+
+
+def test_elevenlabs_defaults_contender_omits_tag_audio_events_and_changes_nothing_else(part):
+    flagged, plain = {}, {}
+    call_elevenlabs(client_for(capture(flagged, httpx.Response(200, json={"words": []}))),
+                    "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, ["OPERF"])
+    call_elevenlabs(client_for(capture(plain, httpx.Response(200, json={"words": []}))),
+                    "xi-test", CONTENDERS["elevenlabs-scribe-v3-native-defaults"], part, ["OPERF"])
+    with_flag, without_flag = dict(_fields(flagged["body"])), dict(_fields(plain["body"]))
+    assert with_flag["tag_audio_events"] == "true"
+    assert "tag_audio_events" not in without_flag
+    assert without_flag == {k: v for k, v in with_flag.items() if k != "tag_audio_events"}
+    assert without_flag["model_id"] == "scribe_v3"
+
+
+def test_elevenlabs_field_names_follow_what_is_actually_sent():
+    sent = elevenlabs_field_names(CONTENDERS["elevenlabs-scribe-v3-native"])
+    assert "tag_audio_events" in sent
+    defaults = elevenlabs_field_names(CONTENDERS["elevenlabs-scribe-v3-native-defaults"])
+    assert "tag_audio_events" not in defaults
+    assert defaults == [n for n in sent if n != "tag_audio_events"]

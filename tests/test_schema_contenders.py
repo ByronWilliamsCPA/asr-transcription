@@ -5,7 +5,7 @@ from asr_pilot.contenders import CONTENDERS, KEY_FOR_VENDOR
 from asr_pilot.schema import Segment, Transcript
 
 
-def test_nine_contenders_with_expected_ids():
+def test_ten_contenders_with_expected_ids():
     assert list(CONTENDERS) == [
         "whisper-1",
         "gpt-transcribe",
@@ -16,6 +16,7 @@ def test_nine_contenders_with_expected_ids():
         "deepgram-nova-3-book",
         "elevenlabs-scribe-v3-native",
         "elevenlabs-scribe-v2-native",
+        "elevenlabs-scribe-v3-native-defaults",
     ]
 
 
@@ -84,6 +85,7 @@ def test_contender_prices_match_the_vendor_pages_checked_on_2026_12_17():
         "deepgram-nova-3-book": 0.0056,  # same call as deepgram-nova-3, so the same estimate
         "elevenlabs-scribe-v3-native": 0.20 / 60,  # list price 0.20 USD per hour; keyterms surcharge not included
         "elevenlabs-scribe-v2-native": 0.20 / 60,
+        "elevenlabs-scribe-v3-native-defaults": 0.20 / 60,
     }
 
 
@@ -94,7 +96,8 @@ def test_native_elevenlabs_contenders_are_whole_file_and_explicit_only():
         assert c.hints_file == "config/keyterms.txt" and c.explicit_only
     assert KEY_FOR_VENDOR["elevenlabs"] == "ELEVENLABS_API_KEY"
     assert [cid for cid, c in CONTENDERS.items() if c.explicit_only] == [
-        "elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native"]
+        "elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native", "elevenlabs-scribe-v3-native-defaults"]
+    assert [cid for cid, c in CONTENDERS.items() if not c.tag_audio_events] == ["elevenlabs-scribe-v3-native-defaults"]
 
 
 def test_segment_confidence_is_left_out_of_the_dict_when_absent_and_round_trips_when_present():
