@@ -1,15 +1,17 @@
 # ASR pilot report
 
-## Status: interim report, four of six contenders
+## Status: six of six contenders ran; the ranking is provisional
 
-This is an interim report. Four of the six planned speech-to-text services ran on the full recording: OpenAI whisper-1, OpenAI gpt-transcribe, OpenAI gpt-4o-transcribe-diarize and Deepgram Nova-3. The other two, Google Gemini 3.5 Flash and ElevenLabs Scribe v2, are both reached through OpenRouter, and OpenRouter refused both requests with HTTP 402 (payment required) because the account balance was negative. They will be run once credit is added. Until then the ranking below is provisional: either missing service could change it.
+All six planned speech-to-text services ran on the full recording: OpenAI whisper-1, OpenAI gpt-transcribe, OpenAI gpt-4o-transcribe-diarize, Deepgram Nova-3, Google Gemini 3.5 Flash and ElevenLabs Scribe v2. The last two are reached through OpenRouter. They were first refused with HTTP 402 (payment required) because the account balance was negative; after credit was added both ran, and the four earlier scores were not changed when they did. There is no ground truth, so the ranking below stays provisional: it says which draft looks like the best place for a human reviewer to start, not which service is accurate.
 
-The recording is the Oregon Investment Council regular meeting of 21 October 2026, 7,224 seconds (about two hours) of audio. There is no human-checked reference transcript, so no word error rate was measured. The comparison is a reviewer's reading of the four transcripts, checked against the published minutes and agenda for names. Nothing here is certified WCAG 2.1 AA (see Caveat).
+A seventh run, `deepgram-nova-3-book`, is Deepgram Nova-3 sent a 69-term key-term list built from prior board books. It is a variant of one contender, not a seventh contender, and it is not scored or ranked here; see `docs/superpowers/notes/bookterms-comparison.md` and `docs/superpowers/notes/noise-rerun-findings.md`.
+
+The recording is the Oregon Investment Council regular meeting of 21 October 2026, 7,224 seconds (about two hours) of audio. There is no human-checked reference transcript, so no word error rate was measured. The comparison is a reviewer's reading of the six transcripts, checked against the published minutes and agenda for names. Nothing here is certified WCAG 2.1 AA (see Caveat).
 
 ## Terms used in this report
 
 - **Diarize, diarization**: labelling who spoke. `gpt-4o-transcribe-diarize` is the OpenAI model that does it.
-- **Chunk**: a slice of about 10 minutes cut from the recording so each request fits the 25 MB upload limit. Three of the four contenders were sent 12 chunks (the "Parts" column below).
+- **Chunk**: a slice of about 10 minutes cut from the recording so each request fits the 25 MB upload limit. Five of the six contenders were sent 12 chunks (the "Parts" column below); Deepgram took the whole file in one request.
 - **Sound cue** ("cue"): a bracketed note of a non-speech sound, such as [gavel] or [applause]. The "Cues" column counts them.
 - **Lighthouse and axe**: automated accessibility checkers, run here on each transcript web page.
 - **SC 1.2.1 and G158**: the WCAG success criterion (1.2.1) and the WCAG technique (G158) about text alternatives for audio. G158 includes describing meaningful sounds, not only the words.
@@ -26,11 +28,10 @@ No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a te
 | OpenAI gpt-transcribe | 12 | chunks | 120.41 | 122.45 | 0.5418 | None | False |
 | OpenAI gpt-4o-transcribe-diarize | 12 | chunks | 120.41 | 2119.19 | 0.7224 | None | False |
 | Deepgram Nova-3 | 1 | whole | 120.41 | 17.2 | 0.6743 | None | False |
+| Google Gemini 3.5 Flash (via OpenRouter) | 12 | chunks | 120.41 | 318.65 | 2.3359 | 1.515 | False |
+| ElevenLabs Scribe v2 (via OpenRouter) | 12 | chunks | 120.41 | 70.71 | 0.4455 | 0.5418 | False |
 
-## Contenders without results
-
-- Google Gemini 3.5 Flash (via OpenRouter) (gemini-3-5-flash): attempted, no results (see the Recommendation section)
-- ElevenLabs Scribe v2 (via OpenRouter) (elevenlabs-scribe-v2): attempted, no results (see the Recommendation section)
+For the two OpenRouter contenders the reported cost is what OpenRouter billed; the estimate is the registry price per minute times the audio length and is wrong by a wide margin for Gemini (see Cost and time).
 
 ## Transcript statistics
 
@@ -40,32 +41,36 @@ No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a te
 | OpenAI gpt-transcribe | 17228 | 0 | 0 | 12 | For some or all parts the vendor returned no timestamps; those parts are shown as one block stamped with the part start time. |
 | OpenAI gpt-4o-transcribe-diarize | 17463 | 6 | 0 | 1457 | Speaker labels restart in each audio chunk, so a label is not consistent across the whole recording. |
 | Deepgram Nova-3 | 17860 | 17 | 0 | 1727 | - |
+| Google Gemini 3.5 Flash (via OpenRouter) | 18253 | 31 | 12 | 233 | Speaker labels restart in each audio chunk, so a label is not consistent across the whole recording. |
+| ElevenLabs Scribe v2 (via OpenRouter) | 18585 | 6 | 16 | 345 | Speaker labels restart in each audio chunk, so a label is not consistent across the whole recording. |
 
 ## Held-out spot-check terms (occurrences in transcript)
 
-| Term | whisper-1 | gpt-transcribe | gpt-4o-transcribe-diarize | deepgram-nova-3 |
-|---|---|---|---|---|
-| Akintore | 0 | 1 | 0 | 0 |
-| Olineck | 0 | 0 | 0 | 0 |
-| Steiner | 2 | 2 | 2 | 2 |
-| Kane | 1 | 4 | 3 | 1 |
-| Lobdell | 3 | 3 | 3 | 2 |
-| Wickizer | 0 | 0 | 2 | 0 |
-| Howard | 1 | 1 | 1 | 1 |
-| McCreary | 1 | 0 | 0 | 0 |
-| Kennedy | 2 | 2 | 2 | 2 |
-| Deierling | 0 | 0 | 0 | 0 |
-| Jalajel | 0 | 1 | 0 | 0 |
-| Patterson | 1 | 1 | 1 | 1 |
-| Albourne | 0 | 4 | 0 | 0 |
-| Aon | 6 | 6 | 6 | 5 |
-| SAIF | 0 | 8 | 0 | 0 |
-| Diversifying Strategies | 7 | 8 | 8 | 7 |
-| Brookfield Infrastructure | 2 | 2 | 2 | 2 |
-| Brookfield Global | 1 | 1 | 1 | 1 |
-| Notable Capital | 2 | 2 | 2 | 2 |
-| ARGA Emerging Markets | 1 | 1 | 1 | 1 |
-| FFL Capital | 1 | 1 | 1 | 1 |
+| Term | whisper-1 | gpt-transcribe | gpt-4o-transcribe-diarize | deepgram-nova-3 | gemini-3-5-flash | elevenlabs-scribe-v2 |
+|---|---|---|---|---|---|---|
+| Akintore | 0 | 1 | 0 | 0 | 0 | 0 |
+| Olineck | 0 | 0 | 0 | 0 | 0 | 0 |
+| Steiner | 2 | 2 | 2 | 2 | 2 | 3 |
+| Kane | 1 | 4 | 3 | 1 | 4 | 4 |
+| Lobdell | 3 | 3 | 3 | 2 | 3 | 3 |
+| Wickizer | 0 | 0 | 2 | 0 | 0 | 1 |
+| Howard | 1 | 1 | 1 | 1 | 1 | 1 |
+| McCreary | 1 | 0 | 0 | 0 | 1 | 1 |
+| Kennedy | 2 | 2 | 2 | 2 | 2 | 2 |
+| Deierling | 0 | 0 | 0 | 0 | 0 | 0 |
+| Jalajel | 0 | 1 | 0 | 0 | 1 | 0 |
+| Patterson | 1 | 1 | 1 | 1 | 1 | 1 |
+| Albourne | 0 | 4 | 0 | 0 | 4 | 1 |
+| Aon | 6 | 6 | 6 | 5 | 6 | 6 |
+| SAIF | 0 | 8 | 0 | 0 | 21 | 17 |
+| Diversifying Strategies | 7 | 8 | 8 | 7 | 14 | 9 |
+| Brookfield Infrastructure | 2 | 2 | 2 | 2 | 2 | 2 |
+| Brookfield Global | 1 | 1 | 1 | 1 | 1 | 1 |
+| Notable Capital | 2 | 2 | 2 | 2 | 2 | 2 |
+| ARGA Emerging Markets | 1 | 1 | 1 | 1 | 1 | 1 |
+| FFL Capital | 1 | 1 | 1 | 1 | 1 | 1 |
+
+Presence counts only: the table does not say a name was used in the right place. Both new contenders show 17 of the 21 terms, the same as gpt-transcribe. Gemini misses Akintore, Olineck, Wickizer and Deierling; ElevenLabs misses Akintore, Olineck, Deierling and Jalajel. Gemini's counts for SAIF (21) and "Diversifying Strategies" (14) are the highest in the table; The Deepgram key-term variant (`deepgram-nova-3-book`) is left out of this table; its counts are in `bookterms-comparison.md`.
 
 ## Delivery audit (Lighthouse accessibility score, axe violations)
 
@@ -75,10 +80,14 @@ No output here can be certified as WCAG 2.1 AA compliant. SC 1.2.1 requires a te
 | OpenAI gpt-transcribe | 100 | - | 0 | - | 0 |
 | OpenAI gpt-4o-transcribe-diarize | 100 | - | 0 | - | 0 |
 | Deepgram Nova-3 | 100 | - | 0 | - | 0 |
+| Google Gemini 3.5 Flash (via OpenRouter) | 100 | - | 0 | - | 0 |
+| ElevenLabs Scribe v2 (via OpenRouter) | 100 | - | 0 | - | 0 |
+
+All six pages score alike, so the audit does not separate the contenders. Gemini and ElevenLabs render 7 of the 8 agenda sections as headings ("6. Forward Calendar" is not found in either; whisper-1 is the same); Deepgram's page has all 8.
 
 ## Side-by-side excerpts
 
-Excerpts are copied from each service's output unchanged, with one exception: gpt-transcribe marks speech that is cut off with a long dash, which is written here as `--`.
+Excerpts are copied from each service's output unchanged, with one exception: gpt-transcribe marks speech that is cut off with a long dash, which is written here as `--`. Each window shows whatever segments start inside it, so a contender with long segments shows less: Gemini's timestamps are coarse (one per whole speaker turn, up to 237 s), so its second window starts at 01:00:18 and its third window is one segment that begins at 01:50:26. ElevenLabs has word-level timing and shows its sound cues, for example `[clears throat]` at 01:51:19. The Deepgram key-term variant appears in `results/full/REPORT.md` only.
 
 ### Window starting 00:00:00 (120 seconds)
 
@@ -199,6 +208,40 @@ Excerpts are copied from each service's output unchanged, with one exception: gp
 [00:01:59] Speaker 3: We're also joined by two familiar faces from our Alborn consulting team, Steve Kennedy and Justin Deerling.
 ```
 
+**Google Gemini 3.5 Flash (via OpenRouter)**
+
+```text
+[00:00:00] Chair Accuardi: Welcome to the October 21st OIC meeting.
+[00:00:06] Chair Accuardi: To get us started, did you all review the minutes from the last meeting?
+[00:00:12] Speaker 2: Yes.
+[00:00:13] Chair Accuardi: Any comments, questions? Motion to approve?
+[00:00:19] Speaker 3: Second.
+[00:00:22] Chair Accuardi: All in favor?
+[00:00:23] Speaker 2: Aye.
+[00:00:24] Chair Accuardi: All right, so the minutes of the last meeting, September 2nd, have been approved.
+[00:00:31] Chair Accuardi: Moving over to committee reports. Rex.
+[00:00:35] Rex: All right. Um, starting with a $50 million investment to Notable Capital 10, 200 million to Arga Emerging Markets Equity, 280 million to Brookfield Infrastructure Fund VI, 50 million to Brookfield Global Co-Invest, 75 million to FFL Capital Partners VI. That's all for OPERF. And on behalf of the Common School Fund, 10 million to Notable Capital 10 and 20 million to Brookfield Infrastructure Fund VI.
+[00:01:06] Chair Accuardi: Thank you, Rex.
+[00:01:09] Chair Accuardi: Okay, I'd like to invite Tim Kane with the diversifying strategies to share the OPERF review.
+[00:01:17] Tim Kane: All right. Good morning, Chair Accuardi and Council members. Uh, for the rec-
+[00:01:21] Tim Kane: Is this mic on? Can you hear me okay? Okay, great.
+[00:01:26] Tim Kane: All right, for the- for the record, Tim Kane, Senior Investment Officer for the Diversifying Strategies portfolio, or DSP, as you'll hear us refer to it today. The next topic for discussion is the OPERF DSP annual review and forward plan. And I'm excited today to be joined by two new colleagues in presenting, uh, to you all: Ryan Lobdell, directly to my right, and Scott Wickeiser, two down on my right. Both Ryan and Scott joined us in 2022, and this will be their first time presenting to the Council today. We're also joined by two familiar faces from our Albourne consulting team, Steve Kennedy and Justin Dierling. So, thank you for making the trip.
+```
+
+**ElevenLabs Scribe v2 (via OpenRouter)**
+
+```text
+[00:00:00] Speaker 1: Welcome to the October 21st OIC meeting. To get us started, did you all review the minutes from the last meeting? Yes. Any comments, questions?
+[00:00:17] Speaker 1: Motion to approve.
+[00:00:20] Speaker 1: Second. All in favor? Aye. Great. So the minutes of the last meeting, September 2nd, have been approved. Moving over to committee reports.
+[00:00:32] [clears throat]
+[00:00:33] Speaker 1: Rex?
+[00:00:34] [clears throat]
+[00:00:34] Speaker 2: Hey. Um, starting with a fifty million dollar investment to Notable Capital 10, two hundred million to ARGA Emerging Markets Equity, two hundred and eighty million to Brookfield Infrastructure Fund VI, fifty million to Brookfield Global Co-Invest, seventy-five million to FFL Capital Partners VI. That's all for OPERS. And on behalf of the Common School Fund, ten million to Notable Capital Ten and twenty million to Brookfield Infrastructure Fund VI.
+[00:01:04] Speaker 1: Thanks, Rex. Okay. I'd like to invite Tim Kane with the diversifying strategies to share the OPERS review.
+[00:01:17] Speaker 3: All right. Good morning, Chair Akhimiri and council members. Uh, for the rec... Is mic on? Can you hear me okay? Okay, great. All right. For, for the record, uh, Tim Kane, Senior Investment Officer for the Diversifying Strategies portfolio or DSP, as you'll hear to us refer to it today. The next topic for discussion is the OPERS DSP annual review and forward plan. And I'm excited today to be joined by two new colleagues in presenting, uh, to you all. Ryan Lobdell, directly to my right, and Scott Wickizer, two down on my right. Both Ryan and Scott joined us in twenty twenty-six, and this will be their first time presenting to the council today. We're also joined by two familiar faces from our Alboran consulting team, Steve Kennedy and Justin Deerling. So thank you for making the trip. Uh, for today's presentation, we have a lot of great content and updates to share. Uh, we hope you'll find them informative. We've also planned our remarks to allow
+```
+
 ### Window starting 01:00:00 (120 seconds)
 
 **OpenAI whisper-1**
@@ -298,6 +341,28 @@ Excerpts are copied from each service's output unchanged, with one exception: gp
 [01:01:57] Speaker 11: And so on the next page here,
 ```
 
+**Google Gemini 3.5 Flash (via OpenRouter)**
+
+```text
+[01:00:18] Speaker 1: And pretty hard to meet, and is higher than many of our peers do, for example. So, I- I will freely admit I came back from vacation Saturday night. I have not read the entire presentation today for today. Um, so are you going to talk a little bit about how you think about picking a premium?
+[01:00:38] Reneen: Yeah, and we can just touch on it here shortly, but we do have a slide on private equity where we can-
+[01:00:45] Speaker 1: Okay, great. I'm happy to- I'm happy to wait, I just want to put the question on the table, because it is something I've thought about a fair amount.
+[01:00:51] Reneen: Yeah. Uh, we do look at past performance. We also look at our capital market assumptions, right? And so as part of the asset liability study, we had an expected return for private equity and expected return for public equity. And so, we look at a mosaic of factors to determine what the right premium is. We also look at institutional practices as well, which range- tend to range from 2% to 3%. Uh, but also it has to translate back to well what were our assumptions in the liability study, and how does that compare to actual performance, uh, and uh, ultimately results in that sort of analysis. The other factor we'll talk about in private equity is not only the premium, is the- it's the reference point, right? Right now, you all use Russell 3000. If it's an opportunity cost, should we consider the MSCI ACWI because ultimately, you're invested in the global equity portfolio. And so there's going to be a number of factors we'll be discussing through- for the December meeting on- on that as well. But that's a great question.
+[01:01:55] Reneen: All right. And so on the next page here, here we take uh, we apply the SAMRI framework to OPERF's benchmarks. And on the left, you can see public equity and fixed income are all shaded in green uh, as the- as the characteristics you would expect to have from traditional market indices. As we move to the right into private market- markets and into diversifiers, you see fewer of those green-shaded boxes. And that's expected given what we discussed ar- around private markets. I'm not going to focus on any given box here, but I did want to highlight that the quality of the benchmark is not determined by how many uh, characteris- characteristics here are shaded green, but what matters most is what is if the benchmark aligns with the ultimate objective of your asset class while understanding the limitations that the benchmark has. So if we turn to the next page, here we bring it all together where we show OPERF's benchmark framework. Um, and the top table here we're highlighting three benchmarks that helps the OIC assess performance across different lenses. The first one being the reference portfolio, which is a traditional stock-bond portfolio, and that's really asking the big-picture question that by moving beyond traditional stocks and bonds, are we- have we been able to add value through diversifiers, through active management? The second benchmark is the policy benchmark, which- which reflects the Council's approved asset allocation and it measures how the portfolio is done relative to the policy index. But within the policy benchmark we- we- it's built by asset class benchmarks. And that- those asset class benchmarks are there for us to measure, is the asset class performing in line with what's intended? Are they- is it delivering what's intended in its role? And then uh, the third one is peer universes, and that just goes a- a level deeper where we're assessing how uh, did portfolio construction, did overall implementation add value? Now, the bottom table brings up another important factor, which is around time horizon. Now, you have some benchmarks that are good benchmarks to assess both short-term and long-term performance. But there are some benchmarks here on this list that may not be as useful over the short term to assess, such as the opportunity cost benchmark, as well for private equity as well as the real assets benchmark um, where additional secondary benchmarks are useful to complement that long-term assessment. So these are all appropriate over the long term to assess the role of the asset class. But to help assess the short-term performance, or short-to-medium-term performance, uh, secondary benchmarks may be helpful, like peer universes, for example. So again, it's just a good rep- understanding to assess um, what are the strengths and limitations. Any questions on that before we jump into each asset class?
+```
+
+**ElevenLabs Scribe v2 (via OpenRouter)**
+
+```text
+[01:00:00] Speaker 6: And one of the questions that we've been talking about a lot, at least during my tenure on OIC, has been, what's the right premium, right? We talk a lot about the, the issue of the Russell 3000 plus three, right? That, that seems aggressive
+[01:00:18] Speaker 1: And pretty hard to meet, and is higher than many of our peers do, for example. So I, I will freely admit, I came back from vacation Saturday night. I have not read the entire presentation today, for today. Um, so i- are you gonna talk a little bit about how you think about picking a premium?
+[01:00:39] Speaker 2: Yeah, and we can just touch on it here shortly, but we do have a slide on private equity we can tackle-
+[01:00:43] Speaker 1: Okay, great. I'm happy to, I'm happy to wait. I just wanna put the question on the table because it is something I've thought about a fair amount.
+[01:00:51] Speaker 2: Yeah. Uh, we do look at past performance. We also look at our capital market assumptions, right? And so as part of the asset liability study, we had an expected return for private equity and expected return for public equity. And so we look at a mosaic of factors to determine what the right premium is. We also look at institutional practices as well, which range t- tend to range from 2 to 3%. Uh, but it also has to translate back to, well, what were our assumptions in the liability study and how does that compare to actual performance? Uh, and, uh, ultimately it results in that sort of analysis. The other factor we'll talk about on private equity is not only the pu- premium, is it, the, it's the reference point, right? Right now you all use Russell 3000. If it's an opportunity cost, what, should we consider the MSCI ACWI, because ultimately you're invested in the global equity portfolio. And so there's gonna be a number of factors we'll be discussing through Dec- for the December meeting on, on that as well.
+[01:01:51] Speaker 2: That's a great question.
+[01:01:55] Speaker 2: All right. And so on the next page here,
+```
+
 ### Window starting 01:50:00 (120 seconds)
 
 **OpenAI whisper-1**
@@ -390,20 +455,36 @@ Excerpts are copied from each service's output unchanged, with one exception: gp
 [01:51:59] Speaker 10: internally
 ```
 
+**Google Gemini 3.5 Flash (via OpenRouter)**
+
+```text
+[01:50:26] Treasurer Read: I'm technically deficient here. Um, and I want to affirm that but also affirm the presentation that our partners at Aon had done and, um, I think they made it very clear that in, in the overall scheme of things, that no benchmark is perfect. That's why, in several responses to comments and questions from the, the council, they said that is why we are proposing and suggest and recommend a secondary benchmark, uh, which is, is a tribute. I think one of the things that gets lost in all this, again, is that, um, benchmarks should be aligned not only with the asset class and, and whatever you're measuring in that performance, but also, what is the team finding useful in helping them understand how they're tracking. Um, we do have recommendations like the real assets, uh, where it may not be perfect, and you could argue that you can take a weighted of publicly traded infrastructure. This is an example, I'm not saying we're doing this, and, or should do this. I'm just making another point. That if you took real assets and did a weighted index of publicly traded infrastructure and commodities, commodity ETFs, 30% 70% as it is allocated currently in the portfolio in that real asset category, that will be useful internally for their assessment. However, the recommendation of CPI plus whatever premium is also useful because when we go publicly to compare ourselves with other systems, that is that's the benchmark that's commonly used and whether it's right or wrong, or appropriate, it still is a useful purpose for apples-to-apples comparison with our peers. And so, the broader point in all this is that while benchmarks are not perfect, they serve different purposes in different contexts. And one of them should be, one, what is useful internally for, uh, the, the OST staff, and then, two, what is useful for comparison in terms of absolute performance with our peers in other state systems, and then in terms of what is commonly, what is going to be commonly used for just overall relative performance. And so there's different things. And I would just say that hopefully, in my rambling, that I've affirmed both what you've said and what our, what Brendon and, and, and Renine have said.
+```
+
+**ElevenLabs Scribe v2 (via OpenRouter)**
+
+```text
+[01:50:25] Speaker 1: I'm technically deficient here. Um, and I wanna affirm that, but also affirm the presentation that our partners at Aon had done, and, um, I think they made it very clear that in, in the overall scheme of things, that no benchmark is perfect. That's why in several responses to comments and questions from the, the council, they said that is why we are proposing and suggest and recommend a secondary benchmark, uh, which is, is attributed. The... I think one of the things that gets lost in all this, again, is that, um, benchmarks should be aligned not only with the asset class and, and whatever you're measuring in that performance, but also what does the team y- find useful in helping them understand how they're tracking. Um,
+[01:51:19] [clears throat]
+[01:51:20] Speaker 1: we do have recommendations like the real assets, uh, where it may not be perfect, and you could argue that you can take a, a weighted of publicly traded infrastructure. This is an example. I'm not saying we're doing this and-- or should do this. I'm just making another point that if you took real assets and did a weighted index of publicly traded infrastructure and commodities, commodity ETFs, thirty percent, seventy percent, as it is allocated currently in the portfolio in that re-real asset category, that will be useful internally for as- their assessment. However, the recommendation of CPI plus whatever premia is also useful because when we go publicly to compare ourselves with other systems, that is, that's the benchmark that's commonly used. And whether it's
+```
+
 ## Reviewer scores (1 to 5, from scoring/rubric.md)
 
-Scores come from reading the transcripts, not from the statistics tables. Each one is backed by examples below and, in more detail, in `docs/superpowers/notes/scoring-evidence.md`. Times are hours:minutes:seconds into the recording. gpt-transcribe returned no timestamps, so its examples are located by matching text against the other three. "Right" and "wrong" for a name mean matching or differing from the published minutes and agenda; for ordinary words they mean agreeing or differing from the other transcripts. Nothing was checked against the audio.
+Scores come from reading the transcripts, not from the statistics tables. Each one is backed by examples below and, in more detail, in `docs/superpowers/notes/scoring-evidence.md`. Times are hours:minutes:seconds into the recording. gpt-transcribe returned no timestamps, so its examples are located by matching text against the other contenders. "Right" and "wrong" for a name mean matching or differing from the published minutes and agenda; for ordinary words they mean agreeing or differing from the other transcripts. Nothing was checked against the audio.
 
 | Contender | Completeness | Speakers | Names and jargon | Sound cues | Readability | Total (of 25) | Notes |
 |---|---|---|---|---|---|---|---|
-| OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | 10 | One sentence looped three times at 01:33:22 to 01:33:48, in place of a passage the other three have; no speaker labels; many name and word differences from the minutes |
-| OpenAI gpt-transcribe | 5 | 1 | 3 | 1 | 3 | 13 | Closest to the published minutes on names in the sampled passages, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
+| OpenAI whisper-1 | 3 | 1 | 2 | 1 | 3 | 10 | One sentence looped three times at 01:33:22 to 01:33:48, in place of a passage the other contenders have; no speaker labels; many name and word differences from the minutes |
+| OpenAI gpt-transcribe | 5 | 1 | 3 | 1 | 3 | 13 | Closest to the published minutes on names in the sampled passages of the four earlier contenders, but no timestamps or speakers: each 10-minute part is one paragraph of about 1,500 words |
 | OpenAI gpt-4o-transcribe-diarize | 5 | 3 | 2 | 1 | 3 | 14 | Has turns and speaker letters, but letters restart every 10 minutes and swap within a part; most name differences from the minutes (it was sent no key terms); long unpunctuated stretches |
-| Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | 17 | Only contender with speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words |
+| Deepgram Nova-3 | 5 | 4 | 3 | 1 | 4 | 17 | Speaker numbers that hold for the whole meeting; keeps false starts and writes some numbers as words; no sound cues |
+| Google Gemini 3.5 Flash | 5 | 3 | 3 | 3 | 3 | 17 | Real names and 12 sound cues, but names are inconsistent or invented ("Chair Accuardi", "Treasurer Read", "Ryan Kane"), timestamps are one per 2 to 4 minutes, and two year errors; 7 of the 12 cues are silences the prompt asked for |
+| ElevenLabs Scribe v2 | 5 | 3 | 3 | 4 | 4 | 19 | Word-level timestamps, short turns and 16 sound cues, but speaker labels restart in every chunk (the first speaker of each chunk is always "Speaker 1") and "OPERS" for OPERF six times |
 
-Four scores were re-read against the rubric anchors after a review (all four changed). Where an anchor's wording fits, it is quoted; where none does, the reason is given: gpt-transcribe Names 4 to 3 (names are often wrong: Wickizer, Deierling, McCreary and Olineck are missed, "Allborn" appears three times and SAIF is written "SAFE" 11 times against 8); diarize Speakers 2 to 3 (labels exist but swap and restart, which is the 3 anchor word for word); diarize Completeness 4 to 5 (alignment found no difference from gpt-transcribe, which scores 5, so the one-point gap could not be justified; its garbled phrases are wrong words, not missing or added passages); gpt-transcribe Readability 2 to 3 (the 3 anchor, "punctuated but poorly broken up", describes its 1,500-word paragraphs; see its note). The ordering of places 2 and 3 is within the margin of scorer judgment; see the Recommendation.
+Four of the scores were re-read against the rubric anchors after a review (all four changed). Where an anchor's wording fits, it is quoted; where none does, the reason is given: gpt-transcribe Names 4 to 3 (names are often wrong: Wickizer, Deierling, McCreary and Olineck are missed, "Allborn" appears three times and SAIF is written "SAFE" 11 times against 8); diarize Speakers 2 to 3 (labels exist but swap and restart, which is the 3 anchor word for word); diarize Completeness 4 to 5 (alignment found no difference from gpt-transcribe, which scores 5, so the one-point gap could not be justified; its garbled phrases are wrong words, not missing or added passages); gpt-transcribe Readability 2 to 3 (the 3 anchor, "punctuated but poorly broken up", describes its 1,500-word paragraphs; see its note). The Gemini and ElevenLabs scores were set once, on the same rubric and with the same kind of evidence (passages in the three review windows, the chunk joins, the held-out terms, the cue lines and an automated alignment against Deepgram); they have not been through a second reading. Scores of 4 for ElevenLabs on Sound cues and Readability have no exact rubric anchor (the rubric names 1, 3 and 5); the reason for each is in its note. The order of places 4 and 5 (diarize and gpt-transcribe) is within the margin of scorer judgment; see the Recommendation.
 
-Delivery (page structure, language, contrast, skip link, reflow) was scored by the automated audit and is not re-scored here: all four pages scored 100 in Lighthouse with no axe violations. Those tools cannot judge whether the words are right, who is speaking, or whether a 1,500-word paragraph is usable, which is why the scores above differ so much while the audit results are identical.
+Delivery (page structure, language, contrast, skip link, reflow) was scored by the automated audit and is not re-scored here: all six pages scored 100 in Lighthouse with no axe violations. Those tools cannot judge whether the words are right, who is speaking, or whether a 1,500-word paragraph is usable, which is why the scores above differ so much while the audit results are identical.
 
 ### Score notes
 
@@ -439,66 +520,96 @@ Delivery (page structure, language, contrast, skip link, reflow) was scored by t
 - Sound cues 1. None.
 - Readability 4. Clean turns with a speaker number and timestamp, good punctuation, paragraphs of about 110 words. The kept false starts ("for for the record", "to to where the the greatest") and the spelled-out numbers need a tidy-up pass before publication.
 
-**All four, sound cues.** None of the four marked any sound cue: no gavel, applause, laughter, crosstalk or "[inaudible]". The chair announces a five-minute break (about 01:32:16) and a two-minute break (about 01:47:23), which are spoken and so appear in the text as words, and tells public commenters "you'll hear the alarm" (about 01:55:14). The alarm is a non-speech sound inferred from speech, not confirmed against the audio. The meeting has at least one audible non-speech event, so probably all four fall short of the G158 "describe meaningful sounds" element equally; not confirmed against the audio.
+**Google Gemini 3.5 Flash**
+
+- Completeness 5. A word-by-word alignment against Deepgram found no stretch of 10 or more words missing or added; after setting aside fillers, one block of 4 words was missing and three blocks of 4 or more were added (15 words in all), and the matching ratio is 0.963. No repeated sentence of 7 or more words. It has the "liquidity premium of 50 basis points" sentence twice, as Deepgram does, and it has the SAIF governance passage at about 01:33:37 that whisper-1 replaced with a loop ("INV 1001" where the others write "INB"). The 233 segments run to 7224.372 s with 227 of 232 ends equal to the next start, so no stretch of the recording is left without text. Two zero-length segments ("Oh, sorry?" at 2562.7 s, "Right." at 4467.4 s) are short replies, not losses. Nothing was checked against the audio.
+- Speakers 3. It is the only contender that tries real names, and it does so in 6 of the 12 chunks (chunks 1 to 3, 6, 10 and 12); the other chunks use "Speaker N". Labels restart in every chunk and the names are inconsistent: Tim Kane is "Tim" (32 turns), "Tim Kane" (17) and "Ryan Kane" (13, a mix of Ryan Lobdell and Tim Kane); Ryan Lobdell becomes "Ryan Kane" at 00:09:59 and Tim, still speaking, becomes "Ryan Kane" at 00:40:26; the chair, Akintore in the minutes, is "Chair Accuardi" (8) and "Chair Tokunaga" (2); the treasurer, Steiner in the minutes, is "Treasurer Read" (1). Right: Jamie McCreary, Louise Howard, Mike Powers, Steve Kennedy, Raneen Jalajel, Brandon Patterson, Treasurer Steiner and Rex. "Council Member Miller" (2) and "Mr. Kim" (1) were not checked. 31 distinct speech labels for a meeting with far fewer speakers. It does separate the short replies ("Yes", "Second", "Aye", 00:00:12 to 00:00:23) from the chair's turn, which Deepgram does not. Labels that exist but restart or swap are the rubric's 3 anchor; the wrong names are plausible-looking, which is a risk the anchor does not mention.
+- Names and jargon 3. 17 of the 21 spot terms appear. Right: Steiner, Lobdell, Kane, McCreary, Jalajel, Aon, SAIF (21 times, never "SAFE") and the five control names. Albourne is right 4 times and "Alborn" 3 times. Missed or wrong: Akintore (chair becomes Accuardi or Tokunaga), Olineck, Wickizer ("Wickeiser" at 00:01:46), Deierling ("Dearling"). It was sent the seven-term list in its prompt. It also makes year errors that the other contenders do not: "joined us in 2022" at 00:01:52 (the others have 2026) and "2023 Private Equity Climate Risk Scorecard" at 01:58:24 (the others have 2026), and "is a tribute" for "is attributed" near 01:50. Names are often wrong, which is the 3 anchor; the rubric has no separate score for the year errors.
+- Sound cues 3. It marked 12 cues: 7 "silence" (1 to 4 s, at 00:34:16, 00:37:51, 00:52:13, 01:05:17, 01:22:59, 01:26:45 and 01:32:21), 4 laughter (01:20:40, 01:27:50, 01:42:11, 01:45:43) and 1 cough (00:55:19). The seven silences are partly an artefact of the setup: its prompt asked for silence, gavel, applause and laughter cues, so they are not like-for-like with contenders that were not asked, and silence is the least informative of the sounds in G158. No gavel, applause or alarm was marked. The four laughs each fall within about 2 s of a laugh in the ElevenLabs transcript, which is independent evidence that something was there, not a check against the audio. It misses laughter that ElevenLabs marks (00:41:49, 00:51:40, 00:52:18, 01:30:03). "Partial" is the 3 anchor.
+- Readability 3. Punctuation is clean and turns are labelled, but the timestamps are one per speaker turn and turns are long: 165 paragraphs on the page, median 53 words and longest 596, 11 segments longer than 120 s (longest 237 s). A reader cannot find a moment to within a minute or two. Window 3 above is a single block of about 4 minutes under one timestamp. It keeps about 489 "uh" and "um" fillers and has 6 unpunctuated runs of 30 or more words. The 3 anchor ("punctuated but poorly broken up") fits the timing more than the text; it stays below 4 because the stamps are too coarse to be useful.
+
+**ElevenLabs Scribe v2**
+
+- Completeness 5. Alignment against Deepgram found no stretch of 10 or more words missing or added; after setting aside fillers there are no missing blocks of 4 or more words and four added blocks (20 words in all), matching ratio 0.968. No repeated sentence of 7 or more words; the "liquidity premium of 50 basis points" sentence is there twice, as in Deepgram, and the SAIF governance passage at about 01:33:37 is read correctly ("INB one zero zero one", "ORS six fifty-six"). 345 segments reach 7223.48 s. Only 22 of 344 segment ends equal the next start and the largest gap is 4.3 s, which is how word-timed segments look around pauses. Four zero-length segments are single-word replies ("Yeah", "Mm-hmm.", "Right", "Oh."). Nothing was checked against the audio.
+- Speakers 3. Labels exist and, inside a chunk, they look accurate in the passages read: at 00:01:17 Tim Kane and Rex are kept apart, at 00:41:05 "Thank you for the questions." (Speaker 1) is followed at 00:41:10 by a council member (Speaker 2), and at 01:32:13 the chair (Speaker 3) is followed by Jamie McCreary (Speaker 4), where the diarize model swapped the two. But the labels restart in every chunk and the first speaker of each chunk is always "Speaker 1": Speaker 1 is the chair at 00:00:00 and a council member at 01:00:18, and Ryan Lobdell goes from Speaker 4 to Speaker 1 at 00:09:59. There are only 6 labels, and they are numbers, not names. Like Deepgram, it folds the short replies ("Yes ... Second ... Aye") into the chair's turn at 00:00:00. Labels that restart are the 3 anchor; Deepgram's whole-meeting numbers keep it at 4.
+- Names and jargon 3. 17 of the 21 spot terms appear. Right: Steiner (3), Lobdell, Kane, Wickizer (1), McCreary, SAIF (17 times), Aon and the five control names. Missed or wrong: Akintore ("Chair Akhimiri" at 00:01:17, "Chair Acunto" at 01:57:49), Olineck, Deierling ("Deerling"), Jalajel ("Renice Jelajel", "Renee"), and Albourne is right once and "Alboran" (3), "Alborn" (2) and "Allborn" (1) otherwise. "OPERS" appears 6 times for OPERF (for example "That's all for OPERS" at 00:00:56 and "OPERS review" at 00:01:04) out of 32 mentions, although OPERF was in the key-term list it was sent; "SAFE" appears 3 times against SAIF 17; "Diversified Strategies" once (00:06:31); "NAREIT Fund Index" for NCREIF. It writes many numbers as words ("fifty million dollar", "twenty twenty-six", "Russell three thousand"; about 109 number words against about 18 in Gemini). Names are often wrong: the 3 anchor.
+- Sound cues 4. It marked 16 cues: 10 laughter-type ("laughs" at 00:41:49, 00:51:40, 00:52:18, 01:20:41, 01:38:06; "chuckles" at 01:27:52, 01:30:03, 01:53:56; "laughing" at 01:42:11, 01:45:43), 5 "clears throat" (00:00:32, 00:00:34, 01:23:02, 01:24:07, 01:51:19) and 1 "inaudible" (00:14:28). No gavel, applause or alarm was marked, and the chair's "you'll hear the alarm" (about 01:55:14) has no cue. The rubric has no 4. It is above the 3 anchor ("partial") because it marks several kinds of sound, covers the meeting rather than one stretch, and its laughs are matched by Gemini's four within about 2 s; it is below the 5 anchor because it has none of the gavel, alarm or recess sounds that G158 would call meaningful, and "clears throat" is of doubtful value. None of this was checked against the audio.
+- Readability 4. 265 paragraphs on the page, median 25 words, longest 400; no segment longer than 60 s, with word-level timing, so a reader can find a moment. Punctuation is good. It keeps about 523 "uh" and "um" fillers and stutters ("t- tend", "re-real"), has 8 unpunctuated runs of 30 or more words, and spells out numbers. The rubric has no 4 anchor; it is placed below 5 for the kept false starts and spelled-out numbers, the same reasons Deepgram gets 4, and above 3 because the turns are short and stamped, which is the opposite of "poorly broken up".
+
+**Sound cues across the six.** Four of the six (whisper-1, gpt-transcribe, diarize, Deepgram) marked no sound cue: no gavel, applause, laughter, crosstalk or "[inaudible]". Gemini marked 12 and ElevenLabs 16 (see their notes). They share four laughs at the same times, and neither marked the gavel or the alarm. The four that marked none were not asked to; Gemini's prompt asked for cues explicitly, and ElevenLabs returns them as part of its own output. The chair announces a five-minute break (about 01:32:16) and a two-minute break (about 01:47:23), which are spoken and so appear in the text as words, and tells public commenters "you'll hear the alarm" (about 01:55:14). The alarm is a non-speech sound inferred from speech, not confirmed against the audio. The meeting has at least one audible non-speech event, so all six probably fall short of the G158 "describe meaningful sounds" element to some degree; not confirmed against the audio.
 
 ## Recommendation
 
-### Provisional ranking (four of six contenders)
+### Provisional ranking of six contenders (no ground truth)
 
-Score totals out of 25: Deepgram Nova-3 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 13, whisper-1 10.
+Score totals out of 25: ElevenLabs Scribe v2 19, Deepgram Nova-3 17, Gemini 3.5 Flash 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 13, whisper-1 10.
 
-- **First: Deepgram Nova-3**: the strongest starting draft. It leads by three points or more and is the only one with speaker numbers that hold for the whole meeting.
-- **Joint second, tied: OpenAI gpt-4o-transcribe-diarize and OpenAI gpt-transcribe.** The totals put diarize one point ahead (14 against 13), but that gap is within the margin of scorer judgment: it rests on one-point calls (gpt-transcribe's Names moved from 4 to 3 and its Readability from 2 to 3 on re-reading the anchors, and diarize's Names may be understated because it was sent no key terms), so no order is claimed. They lead on different criteria. gpt-transcribe leads on names (3 against 2, closest to the published minutes in the sampled passages); diarize leads on speakers (3 against 1). On Completeness, Sound cues and Readability they are level.
-- **Fourth: OpenAI whisper-1**: it has the lowest total (10, three points behind gpt-transcribe and four behind diarize), but the points alone would put it close to gpt-transcribe, and a three-point gap is not far outside what the one-point calls above could move. It is placed last because of a qualitative defect the total does not show: it is the only one that repeats a sentence three times in place of a passage the other three have (about 20 seconds of speech dropped).
+This is one reviewer's reading of one meeting, with no ground truth and no check against the audio. It is a provisional order of starting drafts, not a measure of accuracy. The top three are separated from the bottom three by three points or more; the order inside each group is less certain.
 
-Either way a person has to listen to the whole meeting to assign speakers. The diarize model was sent no key terms, so its Names score may be understated, which is one more reason not to put gpt-transcribe ahead of it on names.
+- **First: ElevenLabs Scribe v2 (19).** Highest total, and the order of its lead over Deepgram is thin: it rests on Sound cues (4 against 1), where the score depends on laughter and throat-clearing cues that were not checked against the audio. Deepgram is better on Speakers (4 against 3) because its numbers hold for the whole meeting, while ElevenLabs's labels restart in every chunk. ElevenLabs is also the fastest and cheapest of the two OpenRouter services (71 s, 0.54 USD) and has word-level timestamps. Its main weakness is "OPERS" for OPERF six times.
+- **Second: Deepgram Nova-3 (17).** The strongest on speakers and the most consistent on terms it was sent, with the whole meeting in one request and no chunk seams.
+- **Third, tied on points with Deepgram: Gemini 3.5 Flash (17).** The same total as Deepgram, placed below it on reasoning the total does not show: its speaker names look plausible but are invented or inconsistent ("Chair Accuardi", "Treasurer Read", "Ryan Kane" for two different people), two years are wrong, its timestamps are one per 2 to 4 minutes, it costs about 2 to 3 times the others, and it took about 4.5 times as long as ElevenLabs. Its real names and its separation of short replies are its strengths. A reviewer who values real names more than whole-meeting speaker numbers could reasonably rank it second.
+- **Fourth: gpt-4o-transcribe-diarize (14)** and **fifth: gpt-transcribe (13).** Within the margin of scorer judgment: the one-point gap rests on one-point calls (gpt-transcribe's Names moved from 4 to 3 and its Readability from 2 to 3 on re-reading the anchors, and diarize's Names may be understated because it was sent no key terms), so no order is claimed. They lead on different criteria. gpt-transcribe leads on names (3 against 2); diarize leads on speakers (3 against 1). On Completeness, Sound cues and Readability they are level.
+- **Sixth: OpenAI whisper-1 (10).** Lowest total, and it is placed last also because of a qualitative defect the total does not show: it is the only one that repeats a sentence three times in place of a passage the other five have (about 20 seconds of speech dropped).
+
+Whichever draft is chosen, a person has to listen to the whole meeting to confirm who speaks. The diarize model was sent no key terms, so its Names score may be understated, which is one more reason not to put gpt-transcribe ahead of it on names.
 
 ### Main failure of each
 
-- **Deepgram Nova-3**: names. Most proper names are misspelled, and it keeps every "I I" and "the the", so it needs a tidy-up pass. Its words otherwise match the other services closely, and nothing was found missing or added relative to them.
-- **gpt-transcribe**: no timestamps and no speakers. Each ten minutes of audio comes back as one block of about 1,500 words, so a person must split it into turns and name each speaker by listening.
+- **ElevenLabs Scribe v2**: speaker labels restart in every chunk, and the first speaker of each chunk is always "Speaker 1", so a person has to map about twelve sets of numbers to names. It writes "OPERS" for OPERF six times (of 32) and spells Albourne four different ways.
+- **Deepgram Nova-3**: names. Most proper names are misspelled, and it keeps every "I I" and "the the", so it needs a tidy-up pass. Its words otherwise match the other services closely, and nothing was found missing or added relative to them. It has no sound cues, and its speaker ids are not stable from run to run (see Limits).
+- **Gemini 3.5 Flash**: invented and inconsistent speaker names, and coarse timestamps. "Chair Accuardi" and "Chair Tokunaga" for the chair, "Treasurer Read" for the treasurer, "Ryan Kane" for two people, and one timestamp per 2 to 4 minutes make it hard to find a moment or trust a label without listening. It also has two wrong years (2022 for 2026, 2023 for 2026).
 - **gpt-4o-transcribe-diarize**: unreliable speaker letters (they restart every ten minutes and swap within a part), the most name differences from the minutes (it was sent no key terms), and long stretches with no punctuation. It is also slow: about 35 minutes for a two-hour meeting.
-- **whisper-1**: repeated and missing text. One sentence repeats three times at 01:33:22 to 01:33:48 in place of a governance passage that was dropped, and a short phrase at 00:48:58 is present only in whisper-1 and absent from the other three. Errors of this kind are the hardest to catch, because the text reads smoothly. It has no speaker labels.
+- **gpt-transcribe**: no timestamps and no speakers. Each ten minutes of audio comes back as one block of about 1,500 words, so a person must split it into turns and name each speaker by listening.
+- **whisper-1**: repeated and missing text. One sentence repeats three times at 01:33:22 to 01:33:48 in place of a governance passage that was dropped, and a short phrase at 00:48:58 is present only in whisper-1 and absent from the others. Errors of this kind are the hardest to catch, because the text reads smoothly. It has no speaker labels.
 
 ### Which needs the least human cleanup
 
-Deepgram Nova-3. It is the only one where the hard structural work is already mostly done: turns are split in the right places, timestamps are present, and the same person keeps the same number from start to finish. The reviewer's job is then to replace "Speaker 1", "Speaker 3" and so on with names or roles (one find-and-replace per speaker after confirming who each is), correct the names against the minutes, and remove false starts. With the other three, the reviewer would have to create or repair the speaker structure across the full two hours.
+A close call between **Deepgram Nova-3** and **ElevenLabs Scribe v2**, and it depends on what the reviewer has most of. No cleanup was timed, so this is a judgment, not a measurement.
 
-A practical approach for the next meeting: use Deepgram as the draft, and read the gpt-transcribe text alongside it when checking names and unclear words, since in the sampled passages it was the closest to the published minutes on names (several of its names still differ from the minutes).
+For speaker work Deepgram is ahead: turns are split in the right places, timestamps are present, and the same person keeps the same number from start to finish, so the reviewer does one find-and-replace per speaker after confirming who each is. With ElevenLabs the reviewer has to map speakers once per chunk (about twelve mappings, with "Speaker 1" meaning a different person in different chunks) and then check the joins. For sound cues ElevenLabs is ahead: it has the laughs and the one "inaudible" that the others lack, so the reviewer only has to confirm them and add the gavel and the alarm; with Deepgram every cue has to be found by listening. Both need names corrected against the minutes and false starts removed. Gemini asks for the most checking of who is speaking, because its labels are plausible and wrong, and diarize, gpt-transcribe and whisper-1 need the speaker structure created or repaired across the full two hours.
+
+A practical approach for the next meeting: use Deepgram or ElevenLabs as the draft and read the other beside it when checking names and unclear words; in the sampled passages gpt-transcribe was the closest of the four earlier contenders to the published minutes on names (several of its names still differ from the minutes).
 
 ### Cost and time
 
-Costs are estimates from the published price per minute, not amounts the vendors reported. Times are the time each service took to return the full transcript.
+Costs for the four earlier contenders are estimates from the published price per minute, not amounts the vendors reported. For Gemini and ElevenLabs the cost is the amount OpenRouter reported. Times are the time each service took to return the full transcript.
 
-| Contender | Estimated cost (USD) | Time to transcribe two hours |
-|---|---|---|
-| Deepgram Nova-3 | 0.67 | 17 seconds (whole file in one request) |
-| OpenAI gpt-transcribe | 0.54 | about 2 minutes (12 parts) |
-| OpenAI whisper-1 | 0.72 | about 4.5 minutes (12 parts) |
-| OpenAI gpt-4o-transcribe-diarize | 0.72 | about 35 minutes (12 parts) |
+| Contender | Cost (USD) | Basis | Time to transcribe two hours |
+|---|---|---|---|
+| ElevenLabs Scribe v2 | 0.54 | reported | about 71 seconds (12 parts) |
+| Deepgram Nova-3 | 0.67 | estimated | 17 seconds (whole file in one request) |
+| OpenAI gpt-transcribe | 0.54 | estimated | about 2 minutes (12 parts) |
+| OpenAI whisper-1 | 0.72 | estimated | about 4.5 minutes (12 parts) |
+| OpenAI gpt-4o-transcribe-diarize | 0.72 | estimated | about 35 minutes (12 parts) |
+| Gemini 3.5 Flash | 1.52 | reported | about 5.3 minutes (12 parts) |
 
-All four together cost about 2.66 USD. At these prices cost does not separate the services; human review time does.
+All six together cost about 4.72 USD (four estimated, two reported). The registry prices for the two OpenRouter contenders were off: Gemini's estimate was 2.34 USD against 1.515 reported (about 0.0126 USD a minute, not the 0.0194 in the registry, which came from one 5-minute smoke run), and ElevenLabs's was 0.45 USD against 0.5418 reported (about 0.0045 USD a minute, not 0.0037). At these prices cost does not separate the services except Gemini, which is about two to three times the others; human review time does.
 
 ### Limits of this comparison
 
-- **Two contenders missing.** Gemini 3.5 Flash and ElevenLabs Scribe v2 did not run (OpenRouter account balance). The ranking is provisional until they do.
 - **No reference transcript.** Nothing was compared against a human-checked transcript, so no error rate can be given and no service can be called accurate in an absolute sense. Where the services disagree, the reviewer used agreement between them and the published minutes; neither proves what was said. No passage was checked against the audio. Statements such as "closest to the published minutes" are comparisons within the sampled passages.
-- **Places 2 and 3 are a tie.** Their order is within the margin of scorer judgment (see the Provisional ranking).
-- **One meeting, one reviewer.** The scores reflect one two-hour recording and one person's reading of samples (the opening and closing three minutes, passages near 00:06, 00:10, 00:23, 00:30, 00:40, 00:49, 00:52, 01:16, 01:20, 01:32, 01:38 and 01:43, and an automated word alignment of the full texts), not a complete read of all four transcripts.
+- **The ranking is provisional.** The order inside the top three and inside the bottom three is within the margin of scorer judgment. ElevenLabs's lead over Deepgram rests mostly on sound cues that were not checked against the audio. Places 4 and 5 are a tie.
+- **One meeting, one reviewer.** The scores reflect one two-hour recording and one person's reading of samples (the opening and closing three minutes, passages near 00:06, 00:10, 00:23, 00:30, 00:40, 00:49, 00:52, 01:16, 01:20, 01:32, 01:38 and 01:43, and an automated word alignment of the full texts). For Gemini and ElevenLabs the samples were the three review windows, the chunk joins, the held-out terms, the cue lines and an alignment against Deepgram, not a complete read of all six transcripts.
+- **Gemini's timestamps are coarse and its speaker names are inconsistent.** It stamps one time per speaker turn (up to 237 s), so its timing cannot be used to find a moment within about two minutes, and the names it gives are real in some chunks and invented or mixed up in others. Both are properties of this model and prompt on this recording.
+- **ElevenLabs speaker labels restart in each chunk.** The audio was sent in 12 parts, so "Speaker 1" in one part is not the same person in the next, and the first speaker of every chunk is "Speaker 1". Some of the problem comes from that setup rather than the model alone; the same is true of the diarize model.
+- **Chunk-boundary effects.** The five chunked contenders split sentences at the joins (for example at 00:30:24, "this helps to show that" and then "the differentiated returns", and at 01:40:28), and speaker labels change there. Deepgram took the whole file in one request and has no joins.
+- **Deepgram had an advantage.** It accepted the whole two-hour file in one request, so its timing and speaker numbers run without seams. The other five had to be sent in parts. This is a real practical advantage, but it is not a like-for-like comparison of the models.
+- **Run-to-run variation is only partly measured.** A repeat of a 5-minute ElevenLabs clip gave 4,115 and then 4,117 characters, so its text is not identical between calls. Deepgram's text was identical in a full re-run of the key-term variant (17,860 words, 0 differing words), but its speaker ids were not: 2,639 of 17,860 words (14.8 percent) carry a different id in the second run, labels 3 and 4 only, with identical turn boundaries (see `docs/superpowers/notes/noise-rerun-findings.md`). Each contender was run once on the full recording, so every score is from a single run; apart from that variant and one 5-minute ElevenLabs clip, nothing was repeated.
+- **Gemini's setup was not like-for-like.** Its prompt asked for real speaker names and roles and for sound cues, including silence, gavel, applause and laughter; the other contenders were not asked. That helps its Speakers and Sound cues scores and is also why seven of its twelve cues are silences. It and ElevenLabs were sent the same seven-term list as three of the earlier contenders (Gemini in its prompt, ElevenLabs as `keyterms`).
+- **Key terms were not sent equally.** A list of seven terms (such as "OPERF") was sent to whisper-1 (as a prompt), gpt-transcribe (as a keyword list), Deepgram, Gemini and ElevenLabs. The diarize model was sent none: the documentation we read lists the keyword field for gpt-transcribe only, and whether a prompt field would be accepted for diarize was not tested. Its Names score may therefore be understated relative to the others. A longer 69-term list was tested on Deepgram only, as a variant that is not scored here.
 - **gpt-transcribe has no timestamps.** Its passages could only be located by matching text, so its timing cannot be judged at all.
-- **Speaker letters from the diarize model restart every ten minutes**, because the audio was sent in 12 parts of about ten minutes each. Some of its speaker problems come from that setup rather than the model alone.
-- **Deepgram had an advantage.** It accepted the whole two-hour file in one request, so its timing and speaker numbers run without seams. The other three had to be sent in parts, which creates joins (for example a sentence split across two parts at 00:30:24). This is a real practical advantage, but it is not a like-for-like comparison of the models.
-- **Key terms were not sent equally.** A list of seven terms (such as "OPERF") was sent to whisper-1 (as a prompt), gpt-transcribe (as a keyword list) and Deepgram. The diarize model was sent none: the documentation we read lists the keyword field for gpt-transcribe only, and whether a prompt field would be accepted for diarize was not tested. Its Names score may therefore be understated relative to the three that were given terms.
-- **The rubric does not score ordinary-word errors.** Common words that differ from the other transcripts (for example "is my account?" for "is mic on?") lower a score only where they hit names or finance terms, so a transcript can have many of them and still score well on Completeness.
+- **The rubric does not score ordinary-word errors.** Common words that differ from the other transcripts (for example "is my account?" for "is mic on?") lower a score only where they hit names or finance terms, so a transcript can have many of them and still score well on Completeness. Gemini's wrong years are an example.
 - **The name counts show presence only.** The spot-check table counts whether a name appears with the expected spelling, not whether it was used in the right place. Differences of one or two terms are noise.
-- **Costs are estimated**, not reported by the vendors.
+- **Sound cues were not checked against the audio.** That the two services mark the same four laughs is a coincidence of two independent outputs, not a confirmation that they were laughs.
+- **Costs.** Four are estimated from the published price; two are reported by OpenRouter (see Cost and time).
 
 ### Checks a person must still do before publishing any transcript as WCAG 2.1 AA
 
 1. **Listen to the full recording against the draft** and correct dropped, invented or repeated text. This is the only way to catch errors like the whisper-1 loop.
 2. **Identify every speaker** by name or role (for example "Chair Akintore", "Tim Kane, Senior Investment Officer", "Public comment: Mike Powers, SEIU Local 503"), including short replies such as "Second" and "Aye".
-3. **Add sound cues** that matter for understanding, as WCAG technique G158 describes for audio-only content: for example [gavel], [laughter], [inaudible], [recess], [crosstalk]. None of the services did this.
-4. **Check names, organisations and figures** against the minutes and agenda: people's names, Albourne, Aon, SAIF (not "SAFE"; take care not to change the ordinary word "safe"), fund names, and dollar amounts and percentages.
+3. **Check and add sound cues** that matter for understanding, as WCAG technique G158 describes for audio-only content: for example [gavel], [laughter], [inaudible], [recess], [crosstalk]. Four of the six services marked none; Gemini and ElevenLabs marked some, none of which was checked against the audio, and neither marked a gavel or the alarm.
+4. **Check names, organisations and figures** against the minutes and agenda: people's names, Albourne, Aon, SAIF (not "SAFE"; take care not to change the ordinary word "safe"), OPERF (not "OPERS"), fund names, years and dollar amounts and percentages.
 5. **Tidy the text** without changing meaning: remove false starts if the house style allows, write numbers consistently, and fix punctuation.
 6. **Check the reading order and structure**: headings that match the agenda, one speaker per paragraph, no paragraph so long it is hard to follow, and timestamps that match the audio.
 7. **Check the page by hand** for what automated tools cannot judge: that it reads correctly with a screen reader, that it can be used with a keyboard alone, that it still reads well at 400 percent zoom and with increased text spacing, that heading text describes the content, and that the transcript is linked from wherever the audio is published.
