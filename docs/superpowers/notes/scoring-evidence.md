@@ -42,7 +42,7 @@ review" at the end.
   gpt-transcribe "SAFE" 11 and "SAIF" 8; diarize "SAFE" 11, "safe" 9, "SAF" 1; Deepgram "SAFE" 20. These
   counts include the ordinary word "safe" ("promoting safe workplaces"), so a blind find-and-replace is unsafe.
 - Olineck was not recognised by any contender; the minutes' spelling of Deierling ("Deerling" everywhere)
-  and Wickizer (right only in diarize) were also mostly missed.
+  and Wickizer (right only in diarize among the four; ElevenLabs also has it once) were also mostly missed.
 - No invented closing lines: all four end with the chair's "that concludes our October 21st meeting" at
   about 02:00:14, and the last timed segment ends within about one second of the end of the audio (7,224 s).
 - The longest gaps between timed segments are 8 s or less in all three timed transcripts and fall at
@@ -53,12 +53,12 @@ review" at the end.
 Completeness
 
 - Loop: "The fund was formed under 656. It's operationally controlled by the safe corporation with
-  additional oversight..." at 01:33:22, 01:33:38 and 01:33:48. The other three have it once, followed by
+  additional oversight..." at 01:33:22, 01:33:38 and 01:33:48. The other five have it once, followed by
   "Additional governance and objectives... the Oregon Investment Council formulates policy... INB 1001...
   1002, the investment guidelines". whisper-1 has no "1001" anywhere: that passage (about 20 s) was dropped
   and the earlier sentence repeated in its place.
 - Phrase at 00:48:58: "to make sure that we're not, you know, we're not, you know," present only in
-  whisper-1 and absent from the other three (nothing was checked against the audio). The other three go
+  whisper-1 and absent from the other five (nothing was checked against the audio). The other five go
   straight from "So it's our job to" to "kind of figure out what the inefficiencies are".
 - Dropped microphone check at 00:01:20: the others have "is mic on? Can you hear me okay?"; whisper-1 goes
   from "Good morning, Chair Akinfore and council members." to "For the record, Tim Cain".
@@ -80,8 +80,8 @@ Names and jargon
   inefficiencies"); "CPI plus agreement" (01:20:26; others "CPI plus a premium"); "So safe is organs not
   for profit" (01:33:07; others "Oregon's"); "SCIU Local 503" (01:57:49; others "SEIU"); "back at 1040"
   (01:32:13).
-- Right: Lobdell, Kennedy, Steiner, McCreary (01:32:35, the only contender with this spelling), Patterson,
-  Howard.
+- Right: Lobdell, Kennedy, Steiner, McCreary (01:32:35; the only one of the four earlier contenders with this
+  spelling, and Gemini and ElevenLabs also have it), Patterson, Howard.
 
 Readability
 
@@ -107,8 +107,9 @@ Speakers
 
 Names and jargon
 
-- Right: "Tim Kane" (both), "Ryan Lobdell, Investment Officer with Diversifying Strategies" (00:06:32; the
-  other three wrote "Diverse Bank Strategies"), "Rini Jalajel, partner at Aon" (about 00:52:14), "Chair
+- Right: "Tim Kane" (both; Gemini and ElevenLabs also have it both times), "Ryan Lobdell, Investment Officer with
+  Diversifying Strategies" (00:06:32; whisper-1, diarize and Deepgram wrote "Diverse Bank Strategies", Gemini has
+  "Diversifying Strategies" and ElevenLabs "Diversified Strategies"), "Rini Jalajel, partner at Aon" (about 00:52:14), "Chair
   Akintore" (about 01:57:49), "Albourne consulting team" (about 00:02:02), "SAIF" 8 times, "ORS 656",
   "SEIU", "capital market inefficiencies", "OPERF" 32 times with no variants.
 - Wrong or inconsistent: "Chair Akimpari" (about 00:01:17); "Allborn Partners" (about 00:23:29, 3 times);
@@ -118,8 +119,8 @@ Names and jargon
   right". Of the 15 person and organisation terms in the spot-check table, this transcript gets 11 at least
   once and never gets 4 (Olineck, Wickizer, McCreary, Deierling); 3 of the 11 are inconsistent (Akintore
   once beside "Akimpari", Albourne 4 against "Allborn" 3, SAIF 8 against "SAFE" 11). That is "names often
-  wrong", so 3. It is still the closest of the four to the minutes (17 of 21 spot terms appear, against 14,
-  14 and 13), which the 1 to 5 scale cannot show as a whole point.
+  wrong", so 3. It is still the closest of the four earlier contenders to the minutes (17 of 21 spot terms appear, against
+  14, 14 and 13; Gemini and ElevenLabs also have 17), which the 1 to 5 scale cannot show as a whole point.
 
 Readability
 
@@ -172,13 +173,14 @@ Names and jargon
   Gelagio, partner at Aon" (00:52:14) and "Renina" (00:52:05); "Thanks, Justin. Thanks, Sue." (00:30:38;
   others "Steve"); "OIT to reserve benchmarks" (01:57:29; others "OIC to preserve"); "OPRF" 18, "OPERS" 2,
   "OPEF" 2, "Operf" 1, against "OPERF" 2; Albourne as "Allborn", "all-born", "Alborn", "all born".
-- Right: "Scott Wickizer" (00:01:48, the only contender with this spelling), "Chair Akintor" (01:57:49,
+- Right: "Scott Wickizer" (00:01:48; the only one of the four earlier contenders with this spelling, and ElevenLabs
+  also has it at 00:01:17), "Chair Akintor" (01:57:49,
   close), Steiner, Patterson, Kennedy, Howard.
 - This contender was sent no key terms: `openai_form` in `src/asr_pilot/vendors.py` adds a `prompt` for
   whisper-1 and `keywords[]` for gpt-transcribe and nothing for the diarize model. The documentation we read
   (see `smoke-findings.md`) lists the `keywords` field for gpt-transcribe only. Whether a `prompt` field would
   be accepted for diarize was not tested. That may explain part of the OPERF variants and name differences,
-  so its Names score may be understated relative to the three that were given terms.
+  so its Names score may be understated relative to the five that were given terms.
 
 Readability
 
@@ -249,11 +251,18 @@ Completeness
 
 Speakers
 
-- Real names in 6 of the 12 chunks (1 to 3, 6, 10, 12), "Speaker N" in the rest; 31 distinct speech labels.
+- Named or role labels in 11 of the 12 chunks; only chunk 8 is all "Speaker N". Some chunks carry only a first name
+  or a role: "Tim" (chunks 4 and 9), "Chair" (10 and 11), "Reneen" and "Brandon" (7), "Ryan Kane" (2 and 5). 31 distinct
+  speech labels (32 if the null speaker of the cue segments is counted). The prompt gave "Chair Smith" as an example
+  label, which may have encouraged the invented "Chair Accuardi", "Chair Tokunaga" and "Treasurer Read".
 - Wrong or mixed names: "Chair Accuardi" (8, e.g. 00:00:00 "Welcome to the October 21st OIC meeting"), "Chair
   Tokunaga" (2), "Treasurer Read" (1, at 01:50:26; the minutes name is Steiner), "Ryan Kane" (13), which is a
   mix of Ryan Lobdell (00:09:59, 00:10:00) and Tim Kane (still speaking at 00:40:26). Tim Kane is also
-  "Tim" (32) and "Tim Kane" (17). "Council Member Miller" (2) and "Mr. Kim" (1) were not checked.
+  "Tim" (27 turns; 26 of them fall in Deepgram's Tim Kane speaker, 3) and "Tim Kane" (17, all in Deepgram's speaker 3).
+  Five more "Tim" turns in chunk 9 (01:20:27, 01:20:42, 01:22:15, 01:22:57, 01:24:05) are a council member asking about
+  the CPI premium: Deepgram speaker 6, ElevenLabs "Speaker 1" (the 01:22:15 turn also runs into a second speaker). So
+  "Tim" covers two people. "Council Member Miller" (2), "Mr. Kim" (1) and "Steve Demarest" (1, at 01:55:25) were not
+  checked.
 - Right: Jamie McCreary, Louise Howard, Mike Powers, Steve Kennedy, Raneen Jalajel, Brandon Patterson,
   Treasurer Steiner, Rex. Short replies are separated: "Speaker 2: Yes." (00:00:12), "Speaker 3: Second."
   (00:00:19), "Speaker 2: Aye." (00:00:23).
@@ -270,13 +279,24 @@ Sound cues
 
 - 12 cues: 7 silence (00:34:16, 00:37:51, 00:52:13, 01:05:17, 01:22:59, 01:26:45, 01:32:21; 1 to 4 s), 4 laughter
   (01:20:40, 01:27:50, 01:42:11, 01:45:43), 1 cough (00:55:19). No gavel, applause or alarm. Each laugh falls within
-  about 2 s of an ElevenLabs laugh. Cross-vendor agreement only; no audio check.
+  1.4 s of an ElevenLabs laugh; ElevenLabs has six laughs Gemini does not mark. Cross-vendor agreement only; no audio check.
 
 Readability
 
-- 165 paragraphs on the page, median 53 words, longest 596. 11 segments over 120 s, longest 237 s: one timestamp
-  per 2 to 4 minutes (the third review window is one segment from 01:50:26). About 489 uh/um fillers. 6 runs of
-  30 or more words without punctuation.
+- 165 paragraphs on the page (163 timestamps), median 53 words, longest 596. Start times are per speaker turn only: each
+  segment ends where the next begins (227 of 232 ends equal the next start). 221 speech turns, median 17 s, mean 32.6 s.
+  11 turns are longer than 120 s (longest 237 s; 1,972 s together, about 27 percent of the recording) with no stamp
+  inside, and 37 are longer than 60 s (4,150 s). The third review window is one segment from 01:50:26.
+- Same measurement on the rendered pages (gaps between consecutive `<time>` stamps): Gemini median 19 s, 51 gaps over
+  60 s, 11 over 120 s, max 237 s; Deepgram 136 stamps, median 41 s, 55 over 60 s, 4 over 120 s, max 121 s, median
+  paragraph 110 words, longest 383; ElevenLabs 263 stamps, median 8 s, 53 over 60 s, none over 120 s, max 120 s.
+  Gemini does separate short replies ("Yes", "Second", "Aye", 00:00:12 to 00:00:23), which Deepgram and ElevenLabs fold
+  into the chair's turn. About 489 uh/um fillers (Deepgram 0, ElevenLabs 523). 6 runs of 30 or more words without
+  punctuation (Deepgram 4, ElevenLabs 8).
+- Why 3: the defect is the 11 multi-minute blocks without a stamp and the turn-level-only timing, not coarse stamps
+  everywhere. The rubric has no anchor that settles 3 against 4: the cell is borderline. An independent reviewer scored
+  it 4 (total 18) on the same evidence, with low confidence. Totals: Gemini 17 at 3, 18 at 4; Deepgram 17; ElevenLabs 19.
+  Kept at 3 here; the owner decides. If it were 4 and ElevenLabs's Sound cues were 3, ElevenLabs and Gemini would tie at 18.
 
 ## ElevenLabs Scribe v2 (Completeness 5, Speakers 3, Names 3, Sound cues 4, Readability 4; total 19)
 
@@ -328,8 +348,9 @@ Readability
 ## Score changes after review
 
 Totals out of 25: ElevenLabs 19, Deepgram 17, Gemini 17, gpt-4o-transcribe-diarize 14, gpt-transcribe 13,
-whisper-1 10. The first table below covers the four earlier contenders only; the Gemini and ElevenLabs scores were set
-once and have not been through a second reading. The four earlier scores are unchanged.
+whisper-1 10. The first table below covers the four earlier contenders only. The Gemini and ElevenLabs scores were set once and
+then compared with an independent reviewer's scores, made from the rubric before seeing these: 9 of 10 cells agree, and
+Gemini Readability differs (4 there, 3 here). The four earlier scores are unchanged.
 
 | Cell | Was | Now | Why |
 |---|---|---|---|
@@ -345,7 +366,7 @@ moved on re-reading), so these two are reported as tied (places 4 and 5 of six; 
 Speakers, and they are level on Completeness, Sound cues and Readability. whisper-1 is three points behind
 gpt-transcribe. It stays last not because of its points, which alone would put it close to gpt-transcribe,
 but because of a qualitative defect: only it repeats a sentence three times in place of a passage the
-other three have, which the total does not show.
+other five have (all six contenders are now in), which the total does not show.
 
 ## Not scored here
 
