@@ -9,16 +9,24 @@ judgment on each passage; `review-tally` merges those judgments with the key aft
 
 Blinding, honestly:
 
+- Version A and Version B of a passage are identical everywhere except the marked words. The context
+  around the marked words is built once, from the words on which the two runs agree exactly (same
+  letters, same case, same punctuation, same word boundaries). Where the runs disagree inside a context
+  window, or where a neighbouring changed passage lies inside it, one neutral placeholder stands in for
+  those words in both versions. That is what keeps spelling, capitalisation and punctuation in the
+  surrounding text from giving the run away.
 - The page carries only opaque per-passage ids, "Version A" and "Version B", and a group tag. The
   assignment of baseline and key-term run to A and B is a seeded, balanced choice (see `assign_versions`)
-  and lives only in the key file. The seed is in the key file and is never put in the page or in the
-  exported answers, because the seed plus this public code would rebuild the mapping.
-- Nothing in an id, class, data attribute, title, comment or file name encodes the mapping. That is
-  not proof against a determined reviewer: viewing the source next to the key file, or deriving the
-  mapping from the seed, unblinds it. The folder that holds the page is named after the key-term run,
-  and the group tag "contains a listed term" lets a reviewer who knows the key-term list guess which
-  wording was boosted. The page limits accidental unblinding; it cannot prevent deliberate unblinding.
-- Speaker labels are never shown: diarization labels swap between runs of the same audio.
+  and lives only in the key file. The seed is drawn at random (64 bits, `secrets`) when the page is built
+  and is stored only in the key file. It is never put in the page or in the exported answers, and it is
+  not a constant in the code, so the public code cannot rebuild the mapping.
+- Nothing in an id, class, data attribute, title, comment or file name encodes the mapping. That is not
+  proof against a determined reviewer: viewing the source next to the key file unblinds it. The folder
+  that holds the page is named after the key-term run, and the group tag "contains a listed term" lets a
+  reviewer who knows the key-term list guess which wording was boosted. The page limits accidental
+  unblinding; it cannot prevent deliberate unblinding.
+- Speaker labels are never shown (diarization labels swap between runs of the same audio) and neither are
+  agenda titles (they spell listed terms the official way); only the agenda item number is.
 
 Transcripts are untrusted data. Every transcript string goes through Jinja2 autoescaping, the script
 never reads or writes transcript text, and a Content-Security-Policy meta tag allows no external
@@ -30,7 +38,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
+import secrets
+import tempfile
+import unicodedata
 from bisect import bisect_right
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -41,7 +53,9 @@ from .config import MEETING_TITLE
 from .render import fmt_clock, section_starts
 from .schema import JSON, Transcript
 
-REVIEW_SEED = 20261220
+SEED_BITS = 64
+MAX_JSON_BYTES = 5_000_000
+MAX_NOTE_CHARS = 500
 GROUP_LISTED = "listed_term"
 GROUP_OTHER = "other_change"
 GROUP_TEXT = {GROUP_LISTED: "contains a listed term", GROUP_OTHER: "other change"}
@@ -49,18 +63,23 @@ RUN_BASELINE = "baseline"
 RUN_BOOK = "book"
 MAX_CONTEXT_WORDS = 60
 SENTENCES_EACH_SIDE = 2  # counted as sentence ends: the one that closes the focal sentence, then the next
-PAGE_FORMAT = "asr-review-page-v1"
+PAGE_FORMAT = "asr-review-page-v2"
 ANSWERS_FORMAT = "asr-review-answers-v1"
 KEY_FORMAT = "asr-review-key-v1"
 VERDICTS = ("a", "b", "both_wrong", "both_ok", "cannot_tell")
-SPOT_TERMS_NOTE = "16 of the 21 held-out spot terms were on the key-term list"
+SPOT_TERMS_NOTE = (
+    "16 of the 21 held-out spot terms were on the key-term list "
+    "(12 as listed terms, 4 as surnames inside listed full names)"
+)
+BASELINE_DESCRIPTION = "the 7 standing key terms in config/keyterms.txt"
+BOOK_DESCRIPTION = "the 69-term board-book list in config/keyterms_book.txt"
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 _SENTENCE_END = re.compile(r"[.?!][\"')\]]*$")
 
 KIND_PLAIN = "plain"
 KIND_CHANGED = "chg"
-KIND_OTHER = "oth"
+KIND_MASK = "mask"
 KIND_GAP = "gap"
 
 
@@ -76,7 +95,7 @@ def tokens(word: str) -> list[str]:
 @dataclass(frozen=True)
 class Version:
     parts: tuple[tuple[str, str], ...]  # (kind, text) runs in reading order
-    changed: str  # the changed words as text; "" when this version has no word at the marked point
+    changed: str  # the marked words as text; "" when this version has no word at the marked point
 
 
 @dataclass(frozen=True)
@@ -85,7 +104,7 @@ class Passage:
     number: int
     seconds: float
     group: str
-    agenda: str
+    agenda: str  # "Agenda item N" (number only; titles spell listed terms and are never shown) or ""
     a: Version
     b: Version
 
@@ -110,14 +129,35 @@ class KeyEntry:
     terms: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class ContextStats:
+    """How much of one passage's context window was replaced by placeholders (for measuring, not shown)."""
+
+    number: int
+    window_words: int  # words in the window outside the marked span
+    masked_words: int
+    masked_tokens: int
+    placeholders: int
+    by_other_passage: int  # masked words that belong to another changed passage
+    by_surface: int  # masked words the runs spell, case or punctuate differently
+    by_other_reason: int  # zero-token words, words split differently, and similar
+
+
 class _Words:
     """A transcript as one flat word list, with the token-to-word map the diff ranges refer to."""
 
     def __init__(self, transcript: Transcript) -> None:
         self.words: list[str] = [w for seg in transcript.segments for w in seg.text.split()]
+        self.tokens: list[str] = []
         self.token_word: list[int] = []
+        self.first_token: list[int] = []
+        self.count: list[int] = []
         for index, word in enumerate(self.words):
-            self.token_word.extend([index] * len(tokens(word)))
+            found = tokens(word)
+            self.first_token.append(len(self.tokens))
+            self.count.append(len(found))
+            self.tokens.extend(found)
+            self.token_word.extend([index] * len(found))
 
     def words_for(self, token_range: tuple[int, int]) -> range:
         """Word indices holding the tokens in [start, end); empty when the range is empty."""
@@ -136,80 +176,238 @@ class _Words:
         first_token_of_word = token_index == 0 or self.token_word[token_index - 1] != word
         return word if first_token_of_word else word + 1
 
+    def word_start(self, token_index: int) -> int:
+        """First token of the word that holds `token_index` (the index itself past the last token)."""
+        if token_index >= len(self.token_word):
+            return token_index
+        return self.first_token[self.token_word[token_index]]
+
+    def word_end(self, token_end: int) -> int:
+        """One past the last token of the word that holds token `token_end - 1`."""
+        if token_end <= 0:
+            return token_end
+        word = self.token_word[token_end - 1]
+        return self.first_token[word] + self.count[word]
+
 
 def _ends_sentence(word: str) -> bool:
     return bool(_SENTENCE_END.search(word))
 
 
-def _context_start(words: list[str], before: int) -> int:
-    """First word of the context before index `before`: back to the start of the preceding sentence."""
-    ends = 0
-    i = before - 1
-    while i >= 0:
-        if _ends_sentence(words[i]):
-            ends += 1
-            if ends == SENTENCES_EACH_SIDE:
-                return i + 1
-        i -= 1
-    return 0
-
-
-def _context_end(words: list[str], after: int) -> int:
-    """One past the last word of the context from index `after`: through the following sentence."""
-    ends = 0
-    i = after
-    while i < len(words):
-        if _ends_sentence(words[i]):
-            ends += 1
-            if ends == SENTENCES_EACH_SIDE:
-                return i + 1
-        i += 1
-    return len(words)
-
-
 def _runs(items: list[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
     runs: list[tuple[str, str]] = []
     for kind, text in items:
-        if runs and runs[-1][0] == kind and kind != KIND_GAP:
+        if runs and runs[-1][0] == kind and kind == KIND_PLAIN:
             runs[-1] = (kind, runs[-1][1] + " " + text)
         else:
             runs.append((kind, text))
     return tuple(runs)
 
 
-def build_version(index: _Words, token_range: tuple[int, int], other_words: set[int]) -> Version:
-    """One side of one passage: context words, the changed words marked, more context words."""
-    focal = index.words_for(token_range)
-    if focal:
-        first, last_plus_one = focal.start, focal.stop
-        # The last focal word itself can close a sentence, so the forward scan starts on it.
-        after_from = focal.stop - 1
-    else:
-        first = last_plus_one = index.gap_position(token_range[0])
-        after_from = first
-    start, end = _context_start(index.words, first), _context_end(index.words, after_from)
+@dataclass(frozen=True)
+class _Span:
+    """One passage's marked span in token coordinates: [a, b) in the baseline, [c, d) in the key-term run."""
+
+    a: int
+    b: int
+    c: int
+    d: int
+
+
+def _extend_span(base: _Words, book: _Words, span: _Span, number: int) -> _Span:
+    """Grow a span until both ends sit on word boundaries in both transcripts.
+
+    The diff works on tokens, so a changed token can be one piece of a longer word ("NFI Odyssey" against
+    "NFI-ODCEY": the changed token is "odcey" but its word is "NFI-ODCEY"). Marking only whole words in one
+    version and part of the same words in the other would leave a sliver of unmarked, version-specific
+    context. Both versions therefore mark the same token extent, rounded out to whole words on both sides.
+    """
+    a, b, c, d = span.a, span.b, span.c, span.d
+    while True:
+        need_left = max(a - base.word_start(a), c - book.word_start(c))
+        need_right = max(base.word_end(b) - b, book.word_end(d) - d)
+        if not need_left and not need_right:
+            break
+        a, c, b, d = a - need_left, c - need_left, b + need_right, d + need_right
+        if a < 0 or c < 0 or b > len(base.tokens) or d > len(book.tokens):
+            raise ReviewError(f"passage {number}: its words run past the start or end of a transcript")
+    return _Span(a, b, c, d)
+
+
+class _Alignment:
+    """Where the two transcripts agree: the extended marked spans and the token offset between them."""
+
+    def __init__(self, base: _Words, book: _Words, spans: list[_Span], numbers: list[int]) -> None:
+        self.base, self.book = base, book
+        order = sorted(range(len(spans)), key=lambda i: (spans[i].a, spans[i].b, spans[i].c))
+        self.spans = [spans[i] for i in order]
+        self.numbers = [numbers[i] for i in order]
+        self._ends = [s.b for s in self.spans]
+        self._offsets = [0]
+        for s in self.spans:
+            self._offsets.append(self._offsets[-1] + (s.d - s.c) - (s.b - s.a))
+        self._check()
+        # words owned by a passage span, and the word position of each empty (insertion) span
+        self.owner: dict[int, int] = {}
+        self.gaps: dict[int, list[int]] = {}
+        for index, s in enumerate(self.spans):
+            words = base.words_for((s.a, s.b))
+            if words:
+                self.owner.update(dict.fromkeys(words, index))
+            else:
+                self.gaps.setdefault(base.gap_position(s.a), []).append(index)
+
+    def _check(self) -> None:
+        previous = _Span(0, 0, 0, 0)
+        for number, s in zip(self.numbers, self.spans, strict=True):
+            if s.a < previous.b or s.c < previous.d:
+                raise ReviewError(
+                    f"passage {number} shares words with the passage before it; the diff file's passages are "
+                    "too close together to be marked separately")
+            previous = s
+        position = 0
+        for s in [*self.spans, _Span(len(self.base.tokens), len(self.base.tokens), len(self.book.tokens),
+                                      len(self.book.tokens))]:
+            for t in range(position, s.a):
+                other = t + self.offset(t)
+                if other >= len(self.book.tokens) or self.base.tokens[t] != self.book.tokens[other]:
+                    raise ReviewError(
+                        f"the two transcripts differ outside the changed passages (baseline token {t}); "
+                        "the diff file does not belong to these transcripts")
+            position = s.b
+        if self.offset(position) + position != len(self.book.tokens):
+            raise ReviewError("the two transcripts differ outside the changed passages (their lengths disagree)")
+
+    def offset(self, token: int) -> int:
+        """book token index minus baseline token index, for a baseline token outside every span."""
+        return self._offsets[bisect_right(self._ends, token)]
+
+    def classify(self, word: int) -> str:
+        """For a baseline word outside the focal span: "agree", or why it cannot be shown as it is."""
+        if word in self.owner:
+            return "other"
+        base, book = self.base, self.book
+        count = base.count[word]
+        if count == 0:
+            return "split"
+        first = base.first_token[word]
+        last = first + count - 1
+        if self.offset(first) != self.offset(last):
+            return "split"
+        start, stop = first + self.offset(first), last + self.offset(last) + 1
+        other = book.token_word[start]
+        if book.first_token[other] != start or book.first_token[other] + book.count[other] != stop:
+            return "split"
+        return "agree" if base.words[word] == book.words[other] else "surface"
+
+
+def _gap_numbers(align: _Alignment, position: int, skip: int) -> list[int]:
+    return [align.numbers[i] for i in align.gaps.get(position, []) if i != skip]
+
+
+def _placeholder(numbers: set[int]) -> str:
+    if not numbers:
+        return ""
+    ordered = sorted(numbers)
+    if len(ordered) == 1:
+        return f"passage {ordered[0]}"
+    return "passages " + ", ".join(str(n) for n in ordered[:-1]) + f" and {ordered[-1]}"
+
+
+_NONE: frozenset[int] = frozenset()
+_FOCAL = ("focal", "", _NONE)
+
+
+def _context_items(
+    align: _Alignment, own: int, first: int, last_plus_one: int
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]], ContextStats]:
+    """The shared context before and after the marked span (baseline words [first, last_plus_one)).
+
+    Only words on which the runs agree are shown. Everything else inside the window, including a
+    neighbouring changed passage, becomes one placeholder, the same in both versions.
+    """
+    words = align.base.words
+    status: dict[int, str] = {}
+
+    def state(i: int) -> str:
+        if i not in status:
+            status[i] = align.classify(i)
+        return status[i]
+
+    def closes_sentence(i: int) -> bool:
+        return state(i) == "agree" and _ends_sentence(words[i])
+
+    start, ends = 0, 0
+    for i in range(first - 1, -1, -1):
+        if closes_sentence(i):
+            ends += 1
+            if ends == SENTENCES_EACH_SIDE:
+                start = i + 1
+                break
+    end, ends = len(words), 0
+    for i in range(last_plus_one, len(words)):
+        if closes_sentence(i):
+            ends += 1
+            if ends == SENTENCES_EACH_SIDE:
+                end = i + 1
+                break
     cut_before = start < first - MAX_CONTEXT_WORDS
     cut_after = end > last_plus_one + MAX_CONTEXT_WORDS
-    start = max(start, first - MAX_CONTEXT_WORDS)
-    end = min(end, last_plus_one + MAX_CONTEXT_WORDS)
+    start, end = max(start, first - MAX_CONTEXT_WORDS), min(end, last_plus_one + MAX_CONTEXT_WORDS)
 
-    def kind_of(i: int) -> str:
-        return KIND_OTHER if i in other_words else KIND_PLAIN
+    sequence: list[tuple[str, str, frozenset[int]]] = []
+    counts = {"other": 0, "surface": 0, "split": 0}
+    masked_tokens = 0
 
-    items: list[tuple[str, str]] = []
-    if cut_before:
-        items.append((KIND_PLAIN, "\u2026"))
-    items.extend((kind_of(i), index.words[i]) for i in range(start, first))
-    if focal:
-        items.extend((KIND_CHANGED, index.words[i]) for i in focal)
-    else:
-        items.append((KIND_GAP, ""))
-    # Words after the focal span; a focal word that was also the forward-scan start is already placed.
-    items.extend((kind_of(i), index.words[i]) for i in range(last_plus_one, end))
-    if cut_after:
-        items.append((KIND_PLAIN, "\u2026"))
-    changed = " ".join(index.words[i] for i in focal)
-    return Version(_runs(items), changed)
+    def add_gaps(position: int) -> None:
+        numbers = _gap_numbers(align, position, own)
+        if numbers:
+            sequence.append((KIND_MASK, "", frozenset(numbers)))
+
+    def add_word(i: int) -> None:
+        nonlocal masked_tokens
+        kind = state(i)
+        if kind == "agree":
+            sequence.append((KIND_PLAIN, words[i], _NONE))
+            return
+        counts[kind] += 1
+        masked_tokens += align.base.count[i]
+        owner = align.owner.get(i)
+        sequence.append((KIND_MASK, "", frozenset({align.numbers[owner]}) if owner is not None else _NONE))
+
+    for i in range(start, first):
+        add_gaps(i)
+        add_word(i)
+    add_gaps(first)
+    sequence.append(_FOCAL)
+    if last_plus_one > first:
+        add_gaps(last_plus_one)
+    for i in range(last_plus_one, end):
+        if i > last_plus_one:
+            add_gaps(i)
+        add_word(i)
+
+    def finish(items: list[tuple[str, str, frozenset[int]]], cut: bool, before_side: bool) -> list[tuple[str, str]]:
+        merged: list[tuple[str, str, frozenset[int]]] = []
+        for kind, text, numbers in items:
+            if kind == KIND_MASK and merged and merged[-1][0] == KIND_MASK:
+                merged[-1] = (KIND_MASK, "", merged[-1][2] | numbers)
+            else:
+                merged.append((kind, text, numbers))
+        flat = [(k, _placeholder(set(n)) if k == KIND_MASK else t) for k, t, n in merged]
+        if cut:
+            flat = [(KIND_PLAIN, "\u2026"), *flat] if before_side else [*flat, (KIND_PLAIN, "\u2026")]
+        return flat
+
+    cut_at = sequence.index(_FOCAL)
+    left = finish(sequence[:cut_at], cut_before, True)
+    right = finish(sequence[cut_at + 1:], cut_after, False)
+    stats = ContextStats(
+        number=align.numbers[own], window_words=end - start - (last_plus_one - first),
+        masked_words=sum(counts.values()), masked_tokens=masked_tokens,
+        placeholders=sum(1 for k, _ in left + right if k == KIND_MASK), by_other_passage=counts["other"],
+        by_surface=counts["surface"], by_other_reason=counts["split"])
+    return left, right, stats
 
 
 def _digest(text: str) -> str:
@@ -243,28 +441,43 @@ def _group_of(passage: JSON) -> str:
     return GROUP_LISTED if passage["involves_listed_term"] else GROUP_OTHER
 
 
-def _check_text(version: Version, expected: str, passage_id: int, label: str) -> None:
+def _check_text(words: list[str], expected: str, passage_id: int, label: str) -> None:
     # A word with no letter or digit (for example "&") carries no token, so the diff file leaves it out.
-    actual = " ".join(w for w in version.changed.split() if tokens(w))
+    actual = " ".join(w for w in words if tokens(w))
     if actual != " ".join(w for w in expected.split() if tokens(w)):
         raise ReviewError(
-            f"passage {passage_id}: the {label} words found by token range ({version.changed!r}) "
+            f"passage {passage_id}: the {label} words found by token range ({' '.join(words)!r}) "
             f"do not match the diff file ({expected!r}); the files may not belong together"
         )
 
 
-def _other_words(index: _Words, passages: list[JSON], range_key: str, skip: int) -> set[int]:
-    found: set[int] = set()
-    for q in passages:
-        if q["id"] != skip:
-            found.update(index.words_for(tuple(q[range_key])))
-    return found
+def _agenda_label(title: str) -> str:
+    """"Agenda item N" from a title such as "5. SAIF Annual Review"; never the title itself."""
+    found = re.match(r"\s*(\d{1,3})\b", title)
+    return f"Agenda item {found.group(1)}" if found else ""
+
+
+def _focal(index: _Words, token_range: tuple[int, int]) -> tuple[int, int, str]:
+    """First word, one past the last word and the text of the marked span (a gap position if empty)."""
+    words = index.words_for(token_range)
+    if words:
+        return words.start, words.stop, " ".join(index.words[i] for i in words)
+    position = index.gap_position(token_range[0])
+    return position, position, ""
 
 
 def build_passages(
-    diff: JSON, baseline: Transcript, book: Transcript, agenda: list[JSON], seed: int = REVIEW_SEED
+    diff: JSON, baseline: Transcript, book: Transcript, agenda: list[JSON], seed: int
 ) -> tuple[list[Passage], list[KeyEntry]]:
     """The reviewer-facing passages (in time order) and the key that resolves A and B."""
+    passages, key, _ = build_with_stats(diff, baseline, book, agenda, seed)
+    return passages, key
+
+
+def build_with_stats(
+    diff: JSON, baseline: Transcript, book: Transcript, agenda: list[JSON], seed: int
+) -> tuple[list[Passage], list[KeyEntry], list[ContextStats]]:
+    """`build_passages` plus, for each passage, how much of its context was replaced by placeholders."""
     raw = diff.get("passages")
     if not isinstance(raw, list) or not raw:
         raise ReviewError("the diff file has no passages")
@@ -272,29 +485,47 @@ def build_passages(
     if len(set(ids)) != len(ids):
         raise ReviewError("the diff file repeats a passage id")
     base_index, book_index = _Words(baseline), _Words(book)
+    ordered = sorted(raw, key=lambda p: (p["start"], p["id"]))
+    number_of = {p["id"]: n for n, p in enumerate(ordered, start=1)}
+    for p in ordered:  # the diff's own text must match the words its token ranges point at
+        _check_text([base_index.words[i] for i in base_index.words_for(tuple(p["baseline_token_range"]))],
+                    p["baseline_text"], p["id"], "baseline")
+        _check_text([book_index.words[i] for i in book_index.words_for(tuple(p["book_token_range"]))],
+                    p["book_text"], p["id"], "key-term run")
+    spans = [_extend_span(base_index, book_index, _Span(*p["baseline_token_range"], *p["book_token_range"]),
+                          number_of[p["id"]]) for p in ordered]
+    align = _Alignment(base_index, book_index, spans, [number_of[p["id"]] for p in ordered])
+    rank = {number: i for i, number in enumerate(align.numbers)}
     mapping = assign_versions(raw, seed)
     starts, titles = section_starts(0.0, agenda) if agenda else ([], [])
-    ordered = sorted(raw, key=lambda p: (p["start"], p["id"]))
     passages: list[Passage] = []
     key: list[KeyEntry] = []
+    stats: list[ContextStats] = []
     for number, p in enumerate(ordered, start=1):
-        base = build_version(base_index, tuple(p["baseline_token_range"]),
-                             _other_words(base_index, raw, "baseline_token_range", p["id"]))
-        keyed = build_version(book_index, tuple(p["book_token_range"]),
-                              _other_words(book_index, raw, "book_token_range", p["id"]))
-        _check_text(base, p["baseline_text"], p["id"], "baseline")
-        _check_text(keyed, p["book_text"], p["id"], "key-term run")
+        span = align.spans[rank[number]]
+        b_first, b_stop, b_text = _focal(base_index, (span.a, span.b))
+        _, _, k_text = _focal(book_index, (span.c, span.d))
+        left, right, stat = _context_items(align, rank[number], b_first, b_stop)
+        # The same `left` and `right` go into both versions; only the marked span can differ.
+        by_run = {
+            RUN_BASELINE: Version(_runs([*left, _marked(b_text), *right]), b_text),
+            RUN_BOOK: Version(_runs([*left, _marked(k_text), *right]), k_text),
+        }
         first, second = mapping[p["id"]]
-        by_run = {RUN_BASELINE: base, RUN_BOOK: keyed}
         pid = opaque_id(seed, p["id"])
-        agenda_title = titles[max(0, bisect_right(starts, p["start"]) - 1)] if starts else ""
-        passages.append(Passage(pid, number, float(p["start"]), _group_of(p), agenda_title,
+        title = titles[max(0, bisect_right(starts, p["start"]) - 1)] if starts else ""
+        passages.append(Passage(pid, number, float(p["start"]), _group_of(p), _agenda_label(title),
                                 by_run[first], by_run[second]))
         key.append(KeyEntry(pid, p["id"], fmt_clock(p["start"]), _group_of(p), first, second,
                             tuple(sorted(p.get("terms", {})))))
+        stats.append(stat)
     if len({k.id for k in key}) != len(key):
         raise ReviewError("opaque id collision; choose another seed")
-    return passages, key
+    return passages, key, stats
+
+
+def _marked(text: str) -> tuple[str, str]:
+    return (KIND_CHANGED, text) if text else (KIND_GAP, "")
 
 
 def page_hash(passages: list[Passage]) -> str:
@@ -334,7 +565,7 @@ time { font-variant-numeric: tabular-nums; }
 .chgd { font-size: 1rem; color: #3d3d3d; }
 mark.chg { background: transparent; color: inherit; font-weight: 700; text-decoration: underline;
            text-decoration-thickness: .12em; text-underline-offset: .18em; }
-.oth { font-style: italic; text-decoration: underline dotted; text-underline-offset: .18em; }
+.mask { color: #3d3d3d; white-space: nowrap; }
 fieldset { border: 2px solid #3d3d3d; margin: 1rem 0 .5rem; padding: .5rem .75rem; min-width: 0; }
 legend { font-weight: 700; padding: 0 .25rem; }
 .choice { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
@@ -361,6 +592,14 @@ JS = """
   var storageKey = "asr-review-answers-" + pageHash;
   var store = {};
   var passages = Array.prototype.slice.call(document.querySelectorAll("article.passage"));
+  // Stored values are never used to build a selector: radios are found through maps made from the page.
+  var radioMaps = Object.create(null);
+  passages.forEach(function (p) {
+    var radios = Object.create(null);
+    Array.prototype.forEach.call(p.querySelectorAll('input[type="radio"]'), function (r) { radios[r.value] = r; });
+    radioMaps[p.id] = radios;
+  });
+  function knownVerdict(id, verdict) { return typeof verdict === "string" && radioMaps[id][verdict] !== undefined; }
   var progress = document.getElementById("progress");
   var notice = document.getElementById("notice");
 
@@ -370,7 +609,7 @@ JS = """
     try {
       var raw = window.localStorage.getItem(storageKey);
       var parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === "object") { store = parsed; }
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) { store = parsed; }
     } catch (e) { say("This browser would not let the page read saved answers. Use the download button to keep them."); }
   }
 
@@ -380,7 +619,10 @@ JS = """
   }
 
   function answeredCount() {
-    return passages.filter(function (p) { return store[p.id] && store[p.id].verdict; }).length;
+    return passages.filter(function (p) {
+      var e = store[p.id];
+      return e && typeof e === "object" && knownVerdict(p.id, e.verdict);
+    }).length;
   }
 
   function showProgress() {
@@ -390,17 +632,14 @@ JS = """
   function restore() {
     passages.forEach(function (p) {
       var entry = store[p.id];
-      if (!entry) { return; }
-      if (entry.verdict) {
-        var radio = p.querySelector('input[type="radio"][value="' + entry.verdict + '"]');
-        if (radio) { radio.checked = true; }
-      }
-      if (entry.note) { p.querySelector("textarea").value = entry.note; }
+      if (!entry || typeof entry !== "object") { return; }
+      if (knownVerdict(p.id, entry.verdict)) { radioMaps[p.id][entry.verdict].checked = true; }
+      if (typeof entry.note === "string") { p.querySelector("textarea").value = entry.note; }
     });
   }
 
   function entryFor(id) {
-    if (!store[id]) { store[id] = {verdict: "", note: "", answered_at: ""}; }
+    if (!store[id] || typeof store[id] !== "object") { store[id] = {verdict: "", note: "", answered_at: ""}; }
     return store[id];
   }
 
@@ -427,8 +666,10 @@ JS = """
     var answers = [];
     passages.forEach(function (p) {
       var e = store[p.id];
-      if (e && (e.verdict || e.note)) {
-        answers.push({id: p.id, verdict: e.verdict || "", note: e.note || "", answered_at: e.answered_at || ""});
+      if (e && typeof e === "object" && (e.verdict || e.note)) {
+        answers.push({id: p.id, verdict: knownVerdict(p.id, e.verdict) ? e.verdict : "",
+                      note: typeof e.note === "string" ? e.note : "",
+                      answered_at: typeof e.answered_at === "string" ? e.answered_at : ""});
       }
     });
     var out = {format: "%(answers_format)s", page_hash: pageHash, exported_at: new Date().toISOString(), answers: answers};
@@ -487,6 +728,7 @@ JS = """
   load();
   restore();
   showProgress();
+  progress.setAttribute("aria-live", "polite");  // set after the first count, so it is not announced on load
 })();
 """ % {"answers_format": ANSWERS_FORMAT}
 
@@ -503,10 +745,11 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 <p>The {{ passages|length }} passages below are places where two automatic transcripts of the same meeting differ. For each one you see Version A and Version B. Which transcript produced which version is hidden on purpose, and neither version is assumed to be better. Please judge each passage by what was actually said, and listen to the audio if you can.</p>
 <ul>
 <li>The time is where the passage starts in the recording (hours:minutes:seconds). Speaker labels are not shown, because the speaker labels in automatic transcripts are not reliable.</li>
-<li>Words that differ between the two versions are <mark class="chg">bold and underlined</mark>, and they are also written out under each version as "Changed words". Where one version has no word at the marked point, it says so.</li>
-<li><span class="oth">Italic words with a dotted underline</span> also differ between the versions, but they belong to a separate nearby passage. Judge them there.</li>
+<li>The only words that differ between Version A and Version B are the <mark class="chg">bold and underlined</mark> ones, and they are also written out under each version as "Changed words". Everything else in the passage is identical in both versions. A word is marked as a whole word, even when only part of it differs. Where one version has no word at the marked point, it says so.</li>
+<li>A muted <span class="mask">[ ... ]</span> stands in for surrounding words that the two transcripts write differently (for example capital letters, punctuation or how a word is split) or that belong to another changed passage. It is the same in both versions and carries no information about either; the other passage is named when there is one ("see passage 7"). Judge that other passage there.</li>
 <li>The tag "contains a listed term" or "other change" only groups the passages. It says nothing about which version is right.</li>
 <li>Choose one answer per passage. The note box is optional.</li>
+<li>Saved answers are kept in this browser on this computer. Other pages opened from your computer in the same browser may be able to read them, so download your answers when you finish and clear them if the computer is shared.</li>
 </ul>
 </div>
 </section>
@@ -519,7 +762,7 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 </section>
 <section aria-labelledby="progress-heading">
 <h2 id="progress-heading">Your progress</h2>
-<p id="progress" aria-live="polite">{{ passages|length }} passages to review</p>
+<p id="progress">{{ passages|length }} passages to review</p>
 <p id="notice" role="status"></p>
 <p data-js-only hidden>
 <button type="button" data-act="export">Download my answers (JSON)</button>
@@ -530,13 +773,13 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 <h2 id="passages">Passages</h2>
 {% for p in passages %}<article class="passage" id="{{ p.id }}" aria-labelledby="{{ p.id }}-h">
 <h3 id="{{ p.id }}-h">Passage {{ p.number }} of {{ passages|length }}, at <time datetime="{{ p.iso }}">{{ p.clock }}</time></h3>
-<p class="meta"><span class="tag">Group: {{ group_text[p.group] }}</span>{% if p.agenda %} Agenda item: {{ p.agenda }}{% endif %}</p>
+<p class="meta"><span class="tag">Group: {{ group_text[p.group] }}</span>{% if p.agenda %} {{ p.agenda }}{% endif %}</p>
 <div class="versions">
-{% for label, v in (("A", p.a), ("B", p.b)) %}<section class="version" aria-labelledby="{{ p.id }}-{{ label|lower }}">
+{% for label, v in (("A", p.a), ("B", p.b)) %}<div class="version" role="group" aria-labelledby="{{ p.id }}-{{ label|lower }}">
 <h4 id="{{ p.id }}-{{ label|lower }}">Version {{ label }}</h4>
-<p>{% for kind, text in v.parts %}{% if not loop.first %} {% endif %}{% if kind == "chg" %}<mark class="chg"><span class="vh">[changed words: </span>{{ text }}<span class="vh">]</span></mark>{% elif kind == "oth" %}<span class="oth"><span class="vh">[changed in a nearby passage: </span>{{ text }}<span class="vh">]</span></span>{% elif kind == "gap" %}<mark class="chg"><span class="vh">[changed: </span>(no word here)<span class="vh">]</span></mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+<p>{% for kind, text in v.parts %}{% if not loop.first %} {% endif %}{% if kind == "chg" %}<mark class="chg"><span class="vh">[changed words: </span>{{ text }}<span class="vh">]</span></mark>{% elif kind == "mask" %}<span class="mask"><span aria-hidden="true">[ ... {% if text %}see {{ text }} {% endif %}]</span><span class="vh">[words that differ between the versions are not shown here{% if text %}; see {{ text }}{% endif %}]</span></span>{% elif kind == "gap" %}<mark class="chg"><span class="vh">[changed: </span>(no word here)<span class="vh">]</span></mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
 <p class="chgd">{% if v.changed %}Changed words: &ldquo;{{ v.changed }}&rdquo;{% else %}Changed words: none; this version has no word at the marked point{% endif %}</p>
-</section>
+</div>
 {% endfor %}</div>
 <fieldset>
 <legend>Which version is right? Passage {{ p.number }}</legend>
@@ -604,26 +847,78 @@ def key_document(key: list[KeyEntry], passages: list[Passage], seed: int, runs: 
 
 
 def _load_transcript(path: Path) -> Transcript:
-    return Transcript.from_dict(json.loads(path.read_text()))
+    return Transcript.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
 
-def write_review(run_dir: Path, baseline_dir: Path, agenda: list[JSON], seed: int = REVIEW_SEED,
+def _existing_key(key_path: Path) -> JSON | None:
+    """The key file already on disk as a dict, None if there is none; anything else is an error."""
+    if not key_path.exists():
+        return None
+    try:
+        found = json.loads(key_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ReviewError(f"{key_path} exists but cannot be read ({type(exc).__name__}); pass --replace to "
+                          "overwrite both files") from exc
+    if not isinstance(found, dict):
+        raise ReviewError(f"{key_path} exists but is not a review key; pass --replace to overwrite both files")
+    return found
+
+
+def _umask() -> int:
+    current = os.umask(0)
+    os.umask(current)
+    return current
+
+
+def _write_atomically(files: list[tuple[Path, str]]) -> None:
+    """Write each file to a temporary name in its own folder, then rename them in order.
+
+    Every temporary file is complete before the first rename, so a crash while rendering or writing leaves
+    the old files untouched. The page is renamed first and the key last: the one state a crash between the
+    two renames can leave is a new page whose key is missing or still the old one, never a key whose page is
+    missing, and `review-page` then refuses to rebuild over a stale key without --replace.
+    """
+    temporaries: list[tuple[Path, Path]] = []
+    try:
+        for target, text in files:
+            handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+            os.chmod(name, 0o666 & ~_umask())  # mkstemp makes the file private; keep the usual file mode
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                out.write(text)
+                out.flush()
+                os.fsync(out.fileno())
+            temporaries.append((Path(name), target))
+        for temporary, target in temporaries:
+            os.replace(temporary, target)
+        temporaries.clear()
+    finally:
+        for temporary, _ in temporaries:
+            temporary.unlink(missing_ok=True)
+
+
+def write_review(run_dir: Path, baseline_dir: Path, agenda: list[JSON], seed: int | None = None,
                  replace: bool = False) -> tuple[Path, Path, int]:
-    """Write review.html and review-key.json next to the key-term run's files; never touches the rest."""
-    diff = json.loads((run_dir / "diff-vs-baseline.json").read_text())
-    passages, key = build_passages(diff, _load_transcript(baseline_dir / "normalized.json"),
-                                   _load_transcript(run_dir / "normalized.json"), agenda, seed)
+    """Write review.html and review-key.json next to the key-term run's files; never touches the rest.
+
+    `seed` None draws a fresh 64-bit seed. An existing key file for the same passages keeps its own seed, so
+    rebuilding is idempotent; with --replace (or a different passage set) a fresh seed is drawn.
+    """
+    diff = json.loads((run_dir / "diff-vs-baseline.json").read_text(encoding="utf-8"))
+    base, book = _load_transcript(baseline_dir / "normalized.json"), _load_transcript(run_dir / "normalized.json")
     key_path, html_path = run_dir / "review-key.json", run_dir / "review.html"
+    existing = _existing_key(key_path)
+    if seed is None and existing is not None and not replace and isinstance(existing.get("seed"), int):
+        seed = existing["seed"]
+    if seed is None:
+        seed = secrets.randbits(SEED_BITS)
+    passages, key = build_passages(diff, base, book, agenda, seed)
     document = key_document(key, passages, seed, {RUN_BASELINE: baseline_dir.name, RUN_BOOK: run_dir.name})
-    if key_path.exists() and not replace:
-        existing = json.loads(key_path.read_text()).get("page_hash")
-        if existing != document["page_hash"]:
-            raise ReviewError(
-                f"{key_path} belongs to a different page (hash {existing}); answers saved for it would no "
-                "longer tally. Pass --replace to overwrite both files."
-            )
-    key_path.write_text(json.dumps(document, indent=2) + "\n")
-    html_path.write_text(render_review_page(passages))
+    if existing is not None and not replace and existing.get("page_hash") != document["page_hash"]:
+        raise ReviewError(
+            f"{key_path} belongs to a different page (hash {existing.get('page_hash')}); answers saved for it "
+            "would no longer tally. Pass --replace to overwrite both files."
+        )
+    _write_atomically([(html_path, render_review_page(passages)), (key_path, json.dumps(document, indent=2) + "\n")])
     return html_path, key_path, len(passages)
 
 
@@ -665,29 +960,87 @@ def resolve_outcome(verdict: str, entry: JSON) -> str:
     return "unanswered"
 
 
+_BIDI = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+
+
+def clean_text(text: str, limit: int | None = None) -> str:
+    """Printable text only: control characters (C0, C1, ESC, DEL), bidi overrides and lone surrogates go."""
+    text = text.encode("utf-8", "replace").decode("utf-8")
+    text = "".join(" " if unicodedata.category(c) == "Cc" or c in _BIDI else c for c in text)
+    text = " ".join(text.split())
+    if limit is not None and len(text) > limit:
+        text = text[:limit].rstrip() + "\u2026"
+    return text
+
+
+def _short(value: object) -> str:
+    return clean_text(repr(value), 60)
+
+
+_ANSWER_KEYS = {"format", "page_hash", "exported_at", "answers"}
+_ITEM_KEYS = {"id", "verdict", "note", "answered_at"}
+_ENTRY_RUNS = (RUN_BASELINE, RUN_BOOK)
+
+
+def _check_key(key: JSON) -> dict[str, JSON]:
+    """The key's passages by id, after checking every field the tally reads."""
+    if key.get("format") != KEY_FORMAT:
+        raise ReviewError(f"the key file is not an {KEY_FORMAT} file")
+    if not isinstance(key.get("page_hash"), str):
+        raise ReviewError("the key file has no page_hash text")
+    if "runs" in key and not (isinstance(key["runs"], dict)
+                              and all(isinstance(k, str) and isinstance(v, str) for k, v in key["runs"].items())):
+        raise ReviewError("the key file's 'runs' is not a mapping of text to text")
+    entries = key.get("passages")
+    if not isinstance(entries, list):
+        raise ReviewError("the key file has no 'passages' list")
+    by_id: dict[str, JSON] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            raise ReviewError(f"the key file has a passage without a text id: {_short(entry)}")
+        if (entry.get("group") not in (GROUP_LISTED, GROUP_OTHER) or not isinstance(entry.get("time"), str)
+                or {entry.get("a"), entry.get("b")} != set(_ENTRY_RUNS)):
+            raise ReviewError(f"the key file's passage {_short(entry['id'])} has a bad group, time, or a/b value "
+                              "(a and b must be the two runs, one each)")
+        if entry["id"] in by_id:
+            raise ReviewError(f"the key file repeats passage id {_short(entry['id'])}")
+        by_id[entry["id"]] = entry
+    return by_id
+
+
 def _parse_answers(answers: JSON, key: JSON) -> dict[str, tuple[str, str]]:
+    known = _check_key(key)
+    extra = set(answers) - _ANSWER_KEYS
     if answers.get("format") != ANSWERS_FORMAT:
         raise ReviewError(f"the answers file is not an {ANSWERS_FORMAT} export")
+    if extra:
+        raise ReviewError(f"the answers file has keys an export never has: {_short(sorted(extra, key=str))}")
     if answers.get("page_hash") != key.get("page_hash"):
         raise ReviewError(
-            f"refusing to tally: the answers were saved for page {answers.get('page_hash')!r} but the key "
-            f"is for page {key.get('page_hash')!r}. Use the key file generated together with that page."
+            f"refusing to tally: the answers were saved for page {_short(answers.get('page_hash'))} but the key "
+            f"is for page {_short(key.get('page_hash'))}. Use the key file generated together with that page."
         )
     entries = answers.get("answers")
     if not isinstance(entries, list):
         raise ReviewError("the answers file has no 'answers' list")
-    known = {p["id"] for p in key["passages"]}
     parsed: dict[str, tuple[str, str]] = {}
     for item in entries:
-        if not isinstance(item, dict) or item.get("id") not in known:
-            raise ReviewError(f"answer for an id that is not in the key: {item!r:.80}")
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] not in known:
+            raise ReviewError(f"answer for an id that is not in the key: {_short(item)}")
+        if set(item) - _ITEM_KEYS:
+            raise ReviewError(f"an answer has keys an export never has: {_short(sorted(set(item) - _ITEM_KEYS, key=str))}")
         if item["id"] in parsed:
             raise ReviewError(f"two answers for the same passage id {item['id']}")
-        verdict = item.get("verdict") or ""
-        if verdict and verdict not in VERDICTS:
-            raise ReviewError(f"unknown verdict {verdict!r} for passage id {item['id']}")
-        note = item.get("note")
-        parsed[item["id"]] = (verdict, note if isinstance(note, str) else "")
+        verdict, note = item.get("verdict"), item.get("note")
+        if verdict is None:
+            verdict = ""
+        if not isinstance(verdict, str) or (verdict and verdict not in VERDICTS):
+            raise ReviewError(f"unknown verdict {_short(verdict)} for passage id {item['id']}")
+        if note is not None and not isinstance(note, str):
+            raise ReviewError(f"the note for passage id {item['id']} is not text")
+        if item.get("answered_at") is not None and not isinstance(item["answered_at"], str):
+            raise ReviewError(f"answered_at for passage id {item['id']} is not text")
+        parsed[item["id"]] = (verdict, note or "")
     return parsed
 
 
@@ -702,9 +1055,11 @@ def tally(answers: JSON, key: JSON) -> Tally:
         totals[group] += 1
         counts[group][resolve_outcome(verdict, entry)] += 1
         if note.strip():
-            corrections.append(Correction(entry["time"], group, verdict, " ".join(note.split())))
+            corrections.append(Correction(clean_text(entry["time"], 20), group, verdict,
+                                          clean_text(note, MAX_NOTE_CHARS)))
     corrections.sort(key=lambda c: c.time)
-    return Tally(counts, totals, corrections, dict(key.get("runs", {})))
+    runs = {k: clean_text(v, 80) for k, v in dict(key.get("runs", {})).items()}
+    return Tally(counts, totals, corrections, runs)
 
 
 def _line(counts: dict[str, int]) -> str:
@@ -721,8 +1076,8 @@ def format_tally(result: Tally) -> str:
         f"These are one reviewer's judgments on {total} passages that differ between two runs. They are not an "
         f"accuracy rate over the transcript, and no improvement is claimed. {SPOT_TERMS_NOTE}, so the "
         "spot-term results are partly in-sample.",
-        f"baseline = {runs.get(RUN_BASELINE, 'the baseline run')} (no key terms); "
-        f"book run = {runs.get(RUN_BOOK, 'the key-term run')} (with the key-term list).",
+        f"baseline = {runs.get(RUN_BASELINE, 'the baseline run')} ({BASELINE_DESCRIPTION}); "
+        f"book run = {runs.get(RUN_BOOK, 'the key-term run')} ({BOOK_DESCRIPTION}).",
         "",
     ]
     for group in (GROUP_LISTED, GROUP_OTHER):
@@ -739,12 +1094,20 @@ def format_tally(result: Tally) -> str:
     return "\n".join(lines)
 
 
-def tally_files(answers_path: Path, key_path: Path) -> str:
+def _read_json(path: Path, label: str) -> JSON:
+    """A JSON object from `path`, or a ReviewError; never an uncaught exception on hostile input."""
     try:
-        answers = json.loads(answers_path.read_text())
-        key = json.loads(key_path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ReviewError(f"cannot read the answers or key file: {exc}") from exc
-    if not isinstance(answers, dict) or not isinstance(key, dict) or key.get("format") != KEY_FORMAT:
-        raise ReviewError("the answers file or the key file has the wrong shape")
-    return format_tally(tally(answers, key))
+        if path.stat().st_size > MAX_JSON_BYTES:
+            raise ReviewError(f"the {label} file is too large (over {MAX_JSON_BYTES} bytes); not reading it")
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ReviewError:
+        raise
+    except (OSError, ValueError, RecursionError) as exc:  # includes UnicodeDecodeError and JSONDecodeError
+        raise ReviewError(f"cannot read the {label} file: {type(exc).__name__}") from exc
+    if not isinstance(data, dict):
+        raise ReviewError(f"the {label} file is not a JSON object")
+    return data
+
+
+def tally_files(answers_path: Path, key_path: Path) -> str:
+    return format_tally(tally(_read_json(answers_path, "answers"), _read_json(key_path, "key")))
