@@ -1,4 +1,4 @@
-"""Command line entry point: prep, run, build, audit, report, shape."""
+"""Command line entry point: prep, run, build, audit, report, review-page, review-tally, shape."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from .contenders import CONTENDERS, DEFAULT_HINTS_FILE, KEY_FOR_VENDOR, Contende
 from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
+from .review import REVIEW_SEED, ReviewError, tally_files, write_review
 from .report import build_report
 from .runner import load_verified_raws, run_with_fallback
 from .vendors import TIMEOUT, ApiError
@@ -231,6 +232,32 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_review_page(args) -> int:
+    root = Path(args.root)
+    run_dir = _run_dir(root, False) / args.run
+    try:
+        html_path, key_path, count = write_review(
+            run_dir, _run_dir(root, False) / args.baseline, load_agenda(root / "config" / "agenda.json"),
+            seed=args.seed, replace=args.replace)
+    except (ReviewError, OSError, KeyError, ValueError) as exc:
+        print(f"review-page: FAILED {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {html_path} ({count} passages) and {key_path}")
+    print("The key file says which version is which. Keep it away from the reviewer until the answers are in.")
+    return 0
+
+
+def cmd_review_tally(args) -> int:
+    root = Path(args.root)
+    key_path = Path(args.key) if args.key else _run_dir(root, False) / args.run / "review-key.json"
+    try:
+        print(tally_files(Path(args.answers), key_path))
+    except ReviewError as exc:
+        print(f"review-tally: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_shape(args) -> int:
     print(json.dumps(describe_shape(json.loads(Path(args.path).read_text())), indent=2))
     return 0
@@ -262,6 +289,20 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("report")
     p.add_argument("--smoke", action="store_true")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("review-page", help="write the blinded human-review page for the changed passages")
+    p.add_argument("--run", default="deepgram-nova-3-book", help="the key-term run folder under results/full")
+    p.add_argument("--baseline", default="deepgram-nova-3", help="the baseline run folder under results/full")
+    p.add_argument("--seed", type=int, default=REVIEW_SEED, help=f"A/B assignment seed (default {REVIEW_SEED})")
+    p.add_argument("--replace", action="store_true",
+                   help="overwrite an existing review-key.json that belongs to a different page")
+    p.set_defaults(func=cmd_review_page)
+
+    p = sub.add_parser("review-tally", help="resolve a reviewer's exported answers against the key")
+    p.add_argument("answers", help="the JSON file exported from the review page")
+    p.add_argument("--run", default="deepgram-nova-3-book", help="the key-term run folder under results/full")
+    p.add_argument("--key", help="path to review-key.json (default: in the run folder)")
+    p.set_defaults(func=cmd_review_tally)
 
     p = sub.add_parser("shape", help="print key names and types of a raw response")
     p.add_argument("path")
