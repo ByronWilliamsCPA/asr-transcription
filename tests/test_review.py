@@ -2,6 +2,8 @@ import hashlib
 import json
 import os
 import re
+import stat
+import threading
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
 from dataclasses import replace
@@ -241,9 +243,21 @@ def test_page_never_names_the_runs_or_the_mapping():
     assert not parsed.comments
 
 
-def test_ids_are_digests_not_diff_indexes():
-    passages, key = build()
-    assert {p.id for p in passages} == {review.opaque_id(SEED, k.diff_id) for k in key}
+def test_ids_do_not_follow_the_diff_index_or_the_time_order_and_depend_on_the_seed_only():
+    def ids_by_diff_index(seed):
+        _, key = build(seed=seed)
+        return [k.id for k in sorted(key, key=lambda k: k.diff_id)]
+
+    ids = ids_by_diff_index(SEED)
+    assert len(ids) >= 5 and len(set(ids)) == len(ids)
+    for n, pid in enumerate(ids):
+        assert pid not in {f"r{n:08x}", f"r{n}", f"r{n:x}"}, "an id must not be the diff index in disguise"
+    # passages are listed in time order; the ids must not rise or fall with it, for most seeds
+    monotone = [i for i in map(ids_by_diff_index, range(1, 31)) if i in (sorted(i), sorted(i, reverse=True))]
+    assert len(monotone) <= 2, f"{len(monotone)} of 30 seeds gave ids ordered like the passages"
+    assert ids_by_diff_index(SEED) == ids, "the same seed must give the same ids"
+    other = ids_by_diff_index(SEED + 1)
+    assert not set(ids) & set(other), "another seed must give different ids"
 
 
 # --- accessibility and marking -----------------------------------------------------------------
@@ -293,6 +307,26 @@ def test_transcript_markup_quotes_and_ampersands_are_escaped():
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert "&#34;quoted&#34;" in html and "&amp;" in html and "&#39;single&#39;" in html
     assert html.count("<script") == 1  # only the page's own script
+
+
+def test_hostile_transcript_text_in_the_shared_context_is_escaped_too():
+    evil = "<b>bold</b> <script>alert(1)</script> \"q\" 'single' & <img src=x onerror=alert(2)> x&y"
+    base = f"Intro {evil} here. He met team Kane today. Close {evil} here."
+    book = f"Intro {evil} here. He met Tim Kane today. Close {evil} here."
+    passages, _ = build(base, book)
+    assert len(passages) == 1
+    html = render_review_page(passages)
+    assert_identical_outside_marks(html, 1)
+    for raw in ("<b>bold</b>", "<script>alert(1)</script>", "<img", "onerror=alert(2)>", "'single'", '"q"'):
+        assert raw not in html, raw
+    assert html.count("<script") == 1  # only the page's own script
+    assert not any(name.startswith("on") for name, _ in collect(html).attrs)
+    for version in version_html(html).values():
+        for paragraph, _ in version.values():
+            context = outside_marks(paragraph)
+            for escaped in ("&lt;b&gt;bold&lt;/b&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "&#34;q&#34;",
+                            "&#39;single&#39;", "x&amp;y", "&lt;img src=x"):
+                assert escaped in context, escaped
 
 
 def test_csp_has_no_external_origin_and_matches_the_inline_script_and_style():
@@ -520,9 +554,16 @@ def test_a_case_only_difference_in_the_context_leaks_nothing():
     for spelling in ("state accident", "State Accident", "insurance fund", "Insurance Fund", "the board", "the Board"):
         assert spelling not in html, spelling
     assert "[ ... ]" in html  # the differing words are replaced by one neutral placeholder
-    assert "words that differ between the versions" in html
+    assert "because the two source transcripts disagree about them" in html
     a, b = (x.parts for x in (passages[0].a, passages[0].b))
     assert [t for k, t in a if k == "plain"] == [t for k, t in b if k == "plain"]
+
+
+_MASK = re.compile(r'<span class="mask">.*?</span></span>', re.S)
+
+
+def mask_spans(paragraph: str) -> list[str]:
+    return _MASK.findall(paragraph)
 
 
 def test_a_neighbouring_changed_passage_is_rendered_identically_in_both_versions():
@@ -535,10 +576,13 @@ def test_a_neighbouring_changed_passage_is_rendered_identically_in_both_versions
     assert outside_marks(a_html) == outside_marks(b_html)
     for text in (a_html, b_html):
         assert "SAFE" not in outside_marks(text) and "SAIF" not in outside_marks(text)
-        assert f"see passage {safe_number}" in text
+        naming = [m for m in mask_spans(text) if f"see passage {safe_number}" in m]
+        assert len(naming) == 1, "the neighbour must be exactly one placeholder, named for screen readers too"
+        assert naming[0].count(f"see passage {safe_number}") == 2  # the visible copy and the spoken copy
+    assert mask_spans(a_html) == mask_spans(b_html) and mask_spans(a_html)
     masks_a = [(k, t) for k, t in renee.a.parts if k == review.KIND_MASK]
     masks_b = [(k, t) for k, t in renee.b.parts if k == review.KIND_MASK]
-    assert masks_a == masks_b and masks_a, "the neighbour is one placeholder, the same in both versions"
+    assert masks_a == masks_b and (review.KIND_MASK, f"passage {safe_number}") in masks_a
 
 
 def test_an_insertion_next_to_the_passage_is_a_placeholder_in_both_versions():
@@ -548,7 +592,33 @@ def test_an_insertion_next_to_the_passage_is_a_placeholder_in_both_versions():
     assert len(passages) == 2
     html = render_review_page(passages)
     assert_identical_outside_marks(html, 2)
-    assert html.count("see passage ") >= 2
+    pairs = version_html(html)
+    first, second = passages
+    for mine, other in ((first, second), (second, first)):
+        for label in ("A", "B"):
+            masks = mask_spans(pairs[mine.id][label][0])
+            assert len(masks) == 1 and masks[0].count(f"see passage {other.number}") == 2, (mine.number, masks)
+
+
+def test_a_word_deleted_next_to_a_passage_never_shows_in_the_neighbours_context():
+    # The baseline repeats "that"; the key-term run drops one. The neighbour is the Cain/Kane passage.
+    base = "Intro. He said that that was fine and we all agreed on it, then Cain spoke today. Close here."
+    book = "Intro. He said that was fine and we all agreed on it, then Kane spoke today. Close here."
+    passages, _ = build(base, book)
+    assert len(passages) == 2
+    html = render_review_page(passages)
+    assert_identical_outside_marks(html, 2)
+    kane = next(p for p in passages if "Kane" in (p.a.changed, p.b.changed))
+    deletion = next(p for p in passages if p is not kane)
+    assert "" in (deletion.a.changed, deletion.b.changed), "the other passage is the deletion"
+    pairs = version_html(html)
+    for label, version in (("A", kane.a), ("B", kane.b)):
+        plain = " ".join(t for k, t in version.parts if k == review.KIND_PLAIN)
+        assert "that that" not in plain, plain
+        assert [t for k, t in version.parts if k == review.KIND_MASK] == [f"passage {deletion.number}"]
+        shown = outside_marks(pairs[kane.id][label][0])
+        assert "that that" not in shown and "said that" not in shown, shown
+        assert len(mask_spans(shown)) == 1
 
 
 def test_the_word_a_changed_token_sits_in_is_marked_whole_in_both_versions():
@@ -573,6 +643,11 @@ def test_page_explains_the_placeholder_and_no_longer_promises_more_than_it_does(
     html = render_review_page(passages)
     assert "Words that differ between the two versions are" not in html
     assert "[ ... ]" in html and "identical in both versions" in html
+    assert "differ between the versions" not in html, "the spoken placeholder must not contradict the page"
+    assert html.count("because the two source transcripts disagree about them") == html.count('class="mask"') - 1
+    assert "does not tell the versions apart" in html and "carries no information" not in html
+    css = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+    assert "nowrap" not in re.search(r"\.mask \{(.*?)\}", css, re.S).group(1), "a placeholder must be able to wrap"
     assert "bold and underlined" in html and "whole word" in html
     assert "dotted" not in html and "nearby passage" not in html
     assert 'class="oth"' not in html
@@ -768,6 +843,12 @@ def _entry(**kw):
     lambda k: k | {"passages": [_entry(b=RUN_BOOK)]},
     lambda k: k | {"passages": [_entry(group="nonsense")]},
     lambda k: k | {"passages": [_entry(id=["r1"])]},
+    lambda k: k | {"passages": [_entry(a=[RUN_BOOK])]},
+    lambda k: k | {"passages": [_entry(b={"x": 1})]},
+    lambda k: k | {"passages": [_entry(a=None)]},
+    lambda k: k | {"passages": [_entry(a=RUN_BOOK, b=RUN_BOOK)]},
+    lambda k: k | {"passages": [_entry(group=["listed_term"])]},
+    lambda k: k | {"passages": [_entry(time=["t"])]},
     lambda k: k | {"passages": k["passages"] + [k["passages"][0]]},
     lambda k: k | {"runs": ["x"]},
     lambda k: k | {"page_hash": 5},
@@ -868,12 +949,128 @@ def test_a_crash_while_renaming_never_leaves_a_key_without_a_page(tmp_path, monk
     assert names - before == {"review.html"}, names - before
 
 
-def test_written_files_get_the_usual_file_mode_not_the_private_temporary_one(tmp_path):
+# --- fix round 2 -----------------------------------------------------------------------------------
+
+def test_notes_lose_every_bidi_and_directional_mark():
+    marks = [0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)]
+    dirty = "ab" + "".join(chr(c) + "x" for c in marks) + "cd"
+    cleaned = review.clean_text(dirty)
+    assert not any(ord(ch) in marks for ch in cleaned), [hex(ord(ch)) for ch in cleaned if ord(ch) in marks]
+    assert cleaned.replace(" ", "") == "ab" + "x" * len(marks) + "cd"
+
+
+def test_bidi_marks_in_a_note_never_reach_the_printout(tmp_path, capsys):
+    code, out = run_tally(tmp_path, capsys, json.dumps(answers([(1, "a", "left\u200eright\u200f arabic\u061c end")])).encode())
+    assert code == 0
+    assert not any(ch in out.out for ch in ("\u200e", "\u200f", "\u061c")) and "left" in out.out
+
+
+def test_a_file_that_reports_no_size_is_still_capped_at_the_limit(tmp_path):
+    """A named pipe has st_size 0, so a size check on the file alone lets any amount through."""
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no named pipes on this platform")
+    fifo = tmp_path / "answers.pipe"
+    os.mkfifo(fifo)
+    chunk, written = b" " * 65536, []
+    wanted = review.MAX_JSON_BYTES + 8_000_000  # far more than the cap, so a reader that drains it shows
+
+    def feed() -> None:
+        try:
+            with open(fifo, "wb") as out:
+                while sum(written) < wanted:
+                    out.write(chunk)
+                    written.append(len(chunk))
+        except OSError:
+            pass  # BrokenPipeError: the reader stopped at the cap and closed its end, as it should
+
+    writer = threading.Thread(target=feed, daemon=True)
+    writer.start()
+    with pytest.raises(ReviewError, match="too large"):
+        review._read_json(fifo, "answers")
+    writer.join(timeout=10)
+    assert not writer.is_alive()
+    assert sum(written) < review.MAX_JSON_BYTES + 512 * 1024, "the reader must stop at the cap, not drain the pipe"
+
+
+def test_a_file_exactly_at_the_cap_is_read_and_one_byte_more_is_refused(tmp_path):
+    body = b'{"x": 1}'
+    at_cap, over = tmp_path / "at.json", tmp_path / "over.json"
+    at_cap.write_bytes(body + b" " * (review.MAX_JSON_BYTES - len(body)))
+    over.write_bytes(body + b" " * (review.MAX_JSON_BYTES - len(body) + 1))
+    assert review._read_json(at_cap, "answers") == {"x": 1}
+    with pytest.raises(ReviewError, match="too large"):
+        review._read_json(over, "answers")
+
+
+def test_writing_never_changes_the_process_umask(tmp_path, monkeypatch):
+    run, _ = write_run(tmp_path)
+
+    def forbidden(_mask):
+        raise AssertionError("os.umask is process-wide; the files must get their mode from os.open")
+
+    monkeypatch.setattr(os, "umask", forbidden)
+    review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    assert (run / "review.html").exists() and (run / "review-key.json").exists()
+
+
+def test_the_key_is_private_and_the_page_is_not(tmp_path):
     run, _ = write_run(tmp_path)
     old = os.umask(0o022)
     try:
         review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
     finally:
         os.umask(old)
-    for name in ("review.html", "review-key.json"):
-        assert (run / name).stat().st_mode & 0o777 == 0o644, name
+    assert (run / "review-key.json").stat().st_mode & 0o777 == 0o600, "the key unblinds the review"
+    assert (run / "review.html").stat().st_mode & 0o777 == 0o644
+    assert not [f for f in run.iterdir() if f.name.endswith(".tmp")]
+
+
+def test_the_folder_is_synced_after_the_last_rename(tmp_path, monkeypatch):
+    run, _ = write_run(tmp_path)
+    events: list[str] = []
+    real_replace, real_fsync = os.replace, os.fsync
+
+    def replace(src, dst):
+        events.append("replace:" + Path(dst).name)
+        real_replace(src, dst)
+
+    def fsync(fd):
+        events.append("fsync:dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "fsync:file")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr(os, "fsync", fsync)
+    review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
+    assert events[-1] == "fsync:dir" and events.index("replace:review-key.json") < len(events) - 1, events
+    assert events.count("fsync:file") == 2
+
+
+def test_the_atomic_write_docstring_does_not_promise_a_refusal_it_does_not_make():
+    doc = review._write_atomically.__doc__ or ""
+    assert "refuses to rebuild over a stale key" not in doc and "--replace" not in doc
+    assert "old key" in doc or "old page" in doc, "the docstring must say what a crash between the renames leaves"
+
+
+def test_the_tally_counts_say_passage_once():
+    key = synthetic_key()
+    key["passages"] = key["passages"][:1]
+    out = review.format_tally(tally(answers([(1, "a", "")]), key))
+    assert "1 passages" not in out
+    assert "1 of 1 passage answered" in out and "Contains a listed term (1 passage)" in out
+    assert "Other change (0 passages)" in out and "All passages (1)" in out
+    many = review.format_tally(tally(answers([(1, "a", "")]), synthetic_key()))
+    assert "1 of 6 passages answered" in many and "Contains a listed term (3 passages)" in many
+
+
+def test_the_page_tells_the_reviewer_what_it_cannot_hide_and_how_to_keep_the_review_blind():
+    passages, _ = build()
+    html = render_review_page(passages)
+    text = " ".join(" ".join(collect(html).text).split())
+    for needed in ("separate, empty folder", "review-key.json", "away from the reviewer",
+                   "do not open other files from the results folder", "public agenda", "spelling",
+                   "key-term list", "folder name", "comparison file"):
+        assert needed in text, needed
+    # none of that may name a run: the page must still pass the no-names test
+    low = html.lower()
+    for word in ("baseline", "book", "nova-3", "deepgram"):
+        assert word not in low, word

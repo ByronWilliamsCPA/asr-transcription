@@ -41,7 +41,6 @@ import json
 import os
 import re
 import secrets
-import tempfile
 import unicodedata
 from bisect import bisect_right
 from dataclasses import asdict, dataclass
@@ -565,7 +564,7 @@ time { font-variant-numeric: tabular-nums; }
 .chgd { font-size: 1rem; color: #3d3d3d; }
 mark.chg { background: transparent; color: inherit; font-weight: 700; text-decoration: underline;
            text-decoration-thickness: .12em; text-underline-offset: .18em; }
-.mask { color: #3d3d3d; white-space: nowrap; }
+.mask { color: #3d3d3d; overflow-wrap: anywhere; }
 fieldset { border: 2px solid #3d3d3d; margin: 1rem 0 .5rem; padding: .5rem .75rem; min-width: 0; }
 legend { font-weight: 700; padding: 0 .25rem; }
 .choice { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
@@ -746,11 +745,16 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 <ul>
 <li>The time is where the passage starts in the recording (hours:minutes:seconds). Speaker labels are not shown, because the speaker labels in automatic transcripts are not reliable.</li>
 <li>The only words that differ between Version A and Version B are the <mark class="chg">bold and underlined</mark> ones, and they are also written out under each version as "Changed words". Everything else in the passage is identical in both versions. A word is marked as a whole word, even when only part of it differs. Where one version has no word at the marked point, it says so.</li>
-<li>A muted <span class="mask">[ ... ]</span> stands in for surrounding words that the two transcripts write differently (for example capital letters, punctuation or how a word is split) or that belong to another changed passage. It is the same in both versions and carries no information about either; the other passage is named when there is one ("see passage 7"). Judge that other passage there.</li>
+<li>A muted <span class="mask">[ ... ]</span> stands in for surrounding words that the two transcripts write differently (for example capital letters, punctuation or how a word is split) or that belong to another changed passage. It is the same in both versions, so it does not tell the versions apart; the other passage is named when there is one ("see passage 7"). Judge that other passage there.</li>
 <li>The tag "contains a listed term" or "other change" only groups the passages. It says nothing about which version is right.</li>
 <li>Choose one answer per passage. The note box is optional.</li>
 <li>Saved answers are kept in this browser on this computer. Other pages opened from your computer in the same browser may be able to read them, so download your answers when you finish and clear them if the computer is shared.</li>
 </ul>
+</div>
+<h3>Keeping the review blind</h3>
+<div class="panel">
+<p>This page hides which transcript wrote which version, but it cannot hide everything. To keep the review fair, move this file into a separate, empty folder and do not open other files from the results folder until you have finished. The key file (review-key.json) names every version and should be kept away from the reviewer. The other files next to this page (the comparison file that lists both wordings of each passage, and the readable transcripts) and the folder name also give the answer away.</p>
+<p>Some hints cannot be removed. The agenda item number can be matched against the public agenda. A spelling used the same way in several passages points the same way in each, so settling one passage can settle others. In the "other change" group, some passages have a word from the key-term list in only one version, which gives that version away to anyone who knows the list. Please judge by the audio and by what was said, not by these hints.</p>
 </div>
 </section>
 <section aria-labelledby="audio" data-js-only hidden>
@@ -777,7 +781,7 @@ _BODY = """<a class="skip" href="#passages">Skip to the passages</a>
 <div class="versions">
 {% for label, v in (("A", p.a), ("B", p.b)) %}<div class="version" role="group" aria-labelledby="{{ p.id }}-{{ label|lower }}">
 <h4 id="{{ p.id }}-{{ label|lower }}">Version {{ label }}</h4>
-<p>{% for kind, text in v.parts %}{% if not loop.first %} {% endif %}{% if kind == "chg" %}<mark class="chg"><span class="vh">[changed words: </span>{{ text }}<span class="vh">]</span></mark>{% elif kind == "mask" %}<span class="mask"><span aria-hidden="true">[ ... {% if text %}see {{ text }} {% endif %}]</span><span class="vh">[words that differ between the versions are not shown here{% if text %}; see {{ text }}{% endif %}]</span></span>{% elif kind == "gap" %}<mark class="chg"><span class="vh">[changed: </span>(no word here)<span class="vh">]</span></mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+<p>{% for kind, text in v.parts %}{% if not loop.first %} {% endif %}{% if kind == "chg" %}<mark class="chg"><span class="vh">[changed words: </span>{{ text }}<span class="vh">]</span></mark>{% elif kind == "mask" %}<span class="mask"><span aria-hidden="true">[ ... {% if text %}see {{ text }} {% endif %}]</span><span class="vh">[some words are left out here because the two source transcripts disagree about them{% if text %}; see {{ text }}{% endif %}]</span></span>{% elif kind == "gap" %}<mark class="chg"><span class="vh">[changed: </span>(no word here)<span class="vh">]</span></mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
 <p class="chgd">{% if v.changed %}Changed words: &ldquo;{{ v.changed }}&rdquo;{% else %}Changed words: none; this version has no word at the marked point{% endif %}</p>
 </div>
 {% endfor %}</div>
@@ -864,33 +868,63 @@ def _existing_key(key_path: Path) -> JSON | None:
     return found
 
 
-def _umask() -> int:
-    current = os.umask(0)
-    os.umask(current)
-    return current
+_TEMPORARY_TRIES = 20
+_PAGE_MODE = 0o666  # before the umask: the usual file mode
+_KEY_MODE = 0o600  # the key unblinds the review
 
 
-def _write_atomically(files: list[tuple[Path, str]]) -> None:
-    """Write each file to a temporary name in its own folder, then rename them in order.
+def _create_temporary(target: Path, mode: int) -> tuple[int, Path]:
+    """A new file next to `target`, created with `mode` (the kernel applies the umask; the process-wide
+    umask is never touched). O_EXCL means an existing file is never reused or followed."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
+    for _ in range(_TEMPORARY_TRIES):
+        name = target.parent / f".{target.name}.{secrets.token_hex(6)}.tmp"
+        try:
+            return os.open(name, flags, mode), name
+        except FileExistsError:
+            continue
+    raise ReviewError(f"cannot create a temporary file next to {target}")
 
-    Every temporary file is complete before the first rename, so a crash while rendering or writing leaves
-    the old files untouched. The page is renamed first and the key last: the one state a crash between the
-    two renames can leave is a new page whose key is missing or still the old one, never a key whose page is
-    missing, and `review-page` then refuses to rebuild over a stale key without --replace.
+
+def _sync_folder(folder: Path) -> None:
+    """Flush the folder entry of a rename to disk, where the platform allows opening a folder."""
+    try:
+        handle = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return  # not supported here (for example on Windows); the files themselves are already synced
+    try:
+        os.fsync(handle)
+    except OSError:
+        pass  # some filesystems refuse to sync a folder; the renames still happened
+    finally:
+        os.close(handle)
+
+
+def _write_atomically(files: list[tuple[Path, str, int]]) -> None:
+    """Write each (path, text, mode) to a temporary name in its own folder, then rename them in order.
+
+    Every temporary file is written and synced before the first rename, so a crash while rendering or
+    writing leaves the old files untouched. The page is renamed first and the key last, and the folder is
+    synced after the last rename. A crash between the two renames leaves the new page next to the old key
+    (on a first build: a page with no key); it never leaves a key whose page is missing. That state is not
+    repaired automatically: the tally refuses answers whose page_hash differs from the key's, and running
+    review-page again rewrites both files from the old key's seed, or refuses if the passages changed.
     """
     temporaries: list[tuple[Path, Path]] = []
     try:
-        for target, text in files:
-            handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
-            os.chmod(name, 0o666 & ~_umask())  # mkstemp makes the file private; keep the usual file mode
+        for target, text, mode in files:
+            handle, name = _create_temporary(target, mode)
             with os.fdopen(handle, "w", encoding="utf-8") as out:
+                temporaries.append((name, target))
                 out.write(text)
                 out.flush()
                 os.fsync(out.fileno())
-            temporaries.append((Path(name), target))
         for temporary, target in temporaries:
             os.replace(temporary, target)
+        done = {target.parent for _, target in temporaries}
         temporaries.clear()
+        for folder in done:
+            _sync_folder(folder)
     finally:
         for temporary, _ in temporaries:
             temporary.unlink(missing_ok=True)
@@ -918,7 +952,8 @@ def write_review(run_dir: Path, baseline_dir: Path, agenda: list[JSON], seed: in
             f"{key_path} belongs to a different page (hash {existing.get('page_hash')}); answers saved for it "
             "would no longer tally. Pass --replace to overwrite both files."
         )
-    _write_atomically([(html_path, render_review_page(passages)), (key_path, json.dumps(document, indent=2) + "\n")])
+    _write_atomically([(html_path, render_review_page(passages), _PAGE_MODE),
+                       (key_path, json.dumps(document, indent=2) + "\n", _KEY_MODE)])
     return html_path, key_path, len(passages)
 
 
@@ -960,13 +995,14 @@ def resolve_outcome(verdict: str, entry: JSON) -> str:
     return "unanswered"
 
 
-_BIDI = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+_BIDI = {chr(c) for c in (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A))}
 
 
 def clean_text(text: str, limit: int | None = None) -> str:
-    """Printable text only: control characters (C0, C1, ESC, DEL), bidi overrides and lone surrogates go."""
+    """Printable text only: control characters (C0, C1, ESC, DEL), bidi marks and overrides and lone surrogates go."""
     text = text.encode("utf-8", "replace").decode("utf-8")
-    text = "".join(" " if unicodedata.category(c) == "Cc" or c in _BIDI else c for c in text)
+    text = "".join(c for c in text if c not in _BIDI)
+    text = "".join(" " if unicodedata.category(c) == "Cc" else c for c in text)
     text = " ".join(text.split())
     if limit is not None and len(text) > limit:
         text = text[:limit].rstrip() + "\u2026"
@@ -998,8 +1034,9 @@ def _check_key(key: JSON) -> dict[str, JSON]:
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             raise ReviewError(f"the key file has a passage without a text id: {_short(entry)}")
+        sides = (entry.get("a"), entry.get("b"))
         if (entry.get("group") not in (GROUP_LISTED, GROUP_OTHER) or not isinstance(entry.get("time"), str)
-                or {entry.get("a"), entry.get("b")} != set(_ENTRY_RUNS)):
+                or not all(isinstance(side, str) for side in sides) or set(sides) != set(_ENTRY_RUNS)):
             raise ReviewError(f"the key file's passage {_short(entry['id'])} has a bad group, time, or a/b value "
                               "(a and b must be the two runs, one each)")
         if entry["id"] in by_id:
@@ -1066,14 +1103,18 @@ def _line(counts: dict[str, int]) -> str:
     return ", ".join(f"{label}: {counts[name]}" for name, label in OUTCOMES)
 
 
+def _passages(n: int) -> str:
+    return f"{n} passage" if n == 1 else f"{n} passages"
+
+
 def format_tally(result: Tally) -> str:
     total = sum(result.totals.values())
     unanswered = sum(c["unanswered"] for c in result.counts.values())
     overall = {name: sum(c[name] for c in result.counts.values()) for name, _ in OUTCOMES}
     runs = result.runs
     lines = [
-        f"Review tally: {total - unanswered} of {total} passages answered.",
-        f"These are one reviewer's judgments on {total} passages that differ between two runs. They are not an "
+        f"Review tally: {total - unanswered} of {_passages(total)} answered.",
+        f"These are one reviewer's judgments on {_passages(total)} where two runs differ. They are not an "
         f"accuracy rate over the transcript, and no improvement is claimed. {SPOT_TERMS_NOTE}, so the "
         "spot-term results are partly in-sample.",
         f"baseline = {runs.get(RUN_BASELINE, 'the baseline run')} ({BASELINE_DESCRIPTION}); "
@@ -1081,7 +1122,7 @@ def format_tally(result: Tally) -> str:
         "",
     ]
     for group in (GROUP_LISTED, GROUP_OTHER):
-        lines += [f"{GROUP_TEXT[group].capitalize()} ({result.totals[group]} passages):",
+        lines += [f"{GROUP_TEXT[group].capitalize()} ({_passages(result.totals[group])}):",
                   f"  {_line(result.counts[group])}"]
     lines += [f"All passages ({total}):", f"  {_line(overall)}", ""]
     if result.corrections:
@@ -1095,11 +1136,17 @@ def format_tally(result: Tally) -> str:
 
 
 def _read_json(path: Path, label: str) -> JSON:
-    """A JSON object from `path`, or a ReviewError; never an uncaught exception on hostile input."""
+    """A JSON object from `path`, or a ReviewError; never an uncaught exception on hostile input.
+
+    At most MAX_JSON_BYTES + 1 bytes are read, whatever the file reports as its size: a named pipe or a
+    device has no size, so a size check on the file alone would let any amount through.
+    """
     try:
-        if path.stat().st_size > MAX_JSON_BYTES:
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_JSON_BYTES + 1)
+        if len(raw) > MAX_JSON_BYTES:
             raise ReviewError(f"the {label} file is too large (over {MAX_JSON_BYTES} bytes); not reading it")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(raw.decode("utf-8"))
     except ReviewError:
         raise
     except (OSError, ValueError, RecursionError) as exc:  # includes UnicodeDecodeError and JSONDecodeError
