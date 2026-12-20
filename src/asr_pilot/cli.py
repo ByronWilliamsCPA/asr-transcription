@@ -15,11 +15,11 @@ import httpx
 from .audio import load_parts, prepare
 from .audit import RESULT_FILES, run_audit
 from .config import load_agenda, load_hints, load_terms
-from .contenders import CONTENDERS, DEFAULT_HINTS_FILE, KEY_FOR_VENDOR, Contender
+from .contenders import BOOK_HINTS_FILE, CONTENDERS, DEFAULT_HINTS_FILE, KEY_FOR_VENDOR, Contender
 from .env import load_keys, load_keys_for_redaction, redact, require_keys
 from .normalize import normalize
 from .render import render_page
-from .review import ReviewError, clean_text, tally_files, write_review
+from .review import ReviewError, clean_text, organiser_limits, tally_files, write_review
 from .report import build_report
 from .runner import load_verified_raws, run_with_fallback
 from .vendors import TIMEOUT, ApiError
@@ -232,6 +232,12 @@ def cmd_report(args) -> int:
     return 0
 
 
+def _key_term_list(root: Path) -> list[str] | None:
+    """The key-term list the book run was given, or None if the file is missing (counts are then skipped)."""
+    path = root / BOOK_HINTS_FILE
+    return load_terms(path) if path.is_file() else None
+
+
 def cmd_review_page(args) -> int:
     root = Path(args.root)
     run_dir = _run_dir(root, False) / args.run
@@ -243,7 +249,13 @@ def cmd_review_page(args) -> int:
         print(f"review-page: FAILED {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     print(f"wrote {html_path} ({count} passages) and {key_path}")
-    print("The key file says which version is which. Keep it away from the reviewer until the answers are in.")
+    print("To keep the review blind, copy review.html alone into a separate empty folder for the reviewer, and keep "
+          "review-key.json out of the reviewer's reach until the answers are in.")
+    print()
+    try:
+        print(organiser_limits(run_dir, _key_term_list(root)))
+    except (ReviewError, OSError) as exc:
+        print(f"review-page: could not list the limits of the review: {clean_text(str(exc), 300)}", file=sys.stderr)
     return 0
 
 
@@ -251,7 +263,7 @@ def cmd_review_tally(args) -> int:
     root = Path(args.root)
     key_path = Path(args.key) if args.key else _run_dir(root, False) / args.run / "review-key.json"
     try:
-        print(tally_files(Path(args.answers), key_path))
+        print(tally_files(Path(args.answers), key_path, _key_term_list(root)))
     except (ReviewError, OSError) as exc:
         print(f"review-tally: {clean_text(str(exc), 300)}", file=sys.stderr)
         return 1
