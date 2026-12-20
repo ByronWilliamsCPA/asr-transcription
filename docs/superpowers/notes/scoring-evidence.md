@@ -283,19 +283,20 @@ Sound cues
 
 Readability
 
-- 165 paragraphs on the page (163 timestamps), median 53 words, longest 596. Start times are per speaker turn only: each
+- 165 paragraphs on the page (163 timestamps; the other 2 are draft-notice paragraphs, and the median and longest are the same without them), median 53 words, longest 596. Start times are per speaker turn only: each
   segment ends where the next begins (227 of 232 ends equal the next start). 221 speech turns, median 17 s, mean 32.6 s.
   11 turns are longer than 120 s (longest 237 s; 1,972 s together, about 27 percent of the recording) with no stamp
-  inside, and 37 are longer than 60 s (4,150 s). The third review window is one segment from 01:50:26.
+  inside, and 37 are longer than 60 s (4,150 s). The third review window is one segment from 01:50:26, 169 s (about 2 min 49 s); the 237 s turn is a different one, at 00:55:20.
 - Same measurement on the rendered pages (gaps between consecutive `<time>` stamps): Gemini median 19 s, 51 gaps over
   60 s, 11 over 120 s, max 237 s; Deepgram 136 stamps, median 41 s, 55 over 60 s, 4 over 120 s, max 121 s, median
   paragraph 110 words, longest 383; ElevenLabs 263 stamps, median 8 s, 53 over 60 s, none over 120 s, max 120 s.
   Gemini does separate short replies ("Yes", "Second", "Aye", 00:00:12 to 00:00:23), which Deepgram and ElevenLabs fold
   into the chair's turn. About 489 uh/um fillers (Deepgram 0, ElevenLabs 523). 6 runs of 30 or more words without
   punctuation (Deepgram 4, ElevenLabs 8).
-- Why 3: the defect is the 11 multi-minute blocks without a stamp and the turn-level-only timing, not coarse stamps
+- Why 3: the defect is the 11 long blocks (over two minutes, 4 of them over three) without a stamp and the turn-level-only timing, not coarse stamps
   everywhere. The rubric has no anchor that settles 3 against 4: the cell is borderline. An independent reviewer scored
   it 4 (total 18) on the same evidence, with low confidence. Totals: Gemini 17 at 3, 18 at 4; Deepgram 17; ElevenLabs 19.
+  Second place between Deepgram (17) and Gemini (17, or 18 at Readability 4) is a toss-up either way, and ElevenLabs stays first at 19.
   Kept at 3 here; the owner decides. If it were 4 and ElevenLabs's Sound cues were 3, ElevenLabs and Gemini would tie at 18.
 
 ## ElevenLabs Scribe v2 (Completeness 5, Speakers 3, Names 3, Sound cues 4, Readability 4; total 19)
@@ -341,7 +342,7 @@ Sound cues
 
 Readability
 
-- 265 paragraphs, median 25 words, longest 400. Longest segment 60 s, word-level times. About 523 uh/um fillers;
+- 265 paragraphs (263 turns and cues plus 2 draft-notice paragraphs; the median and longest are the same without them), median 25 words, longest 400. Longest segment 60 s, word-level times. About 523 uh/um fillers;
   stutters ("t- tend", "re-real"); 8 runs of 30 or more words without punctuation. No rubric anchor for 4;
   placed with Deepgram (kept false starts, spelled-out numbers), above "poorly broken up".
 
