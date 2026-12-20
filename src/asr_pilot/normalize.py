@@ -393,8 +393,9 @@ def from_elevenlabs_native(raw: JSON, part: Part, notes: list[str] | None = None
     words, _ = _scribe_clean_words(_elevenlabs_words(raw.get("words")), notes)
     names = raw.get("speaker_names")
     if notes is not None and isinstance(names, dict) and names:
-        shown = [f"{_plain(k, SPEAKER_NAME_CHARS)} = {_plain(v, SPEAKER_NAME_CHARS)}"
-                 for k, v in list(names.items())[:SPEAKER_NAMES_MAX]]
+        # Keyed by the label the page shows ("Speaker 4" for speaker_3), so the note matches the transcript.
+        shown = [f"{speaker_label(_plain(k, SPEAKER_NAME_CHARS)) or _plain(k, SPEAKER_NAME_CHARS)} = "
+                 f"{_plain(v, SPEAKER_NAME_CHARS)}" for k, v in list(names.items())[:SPEAKER_NAMES_MAX]]
         notes.append("ElevenLabs inferred speaker names (a guess by the vendor, not checked, not used as labels): "
                      + "; ".join(shown))
     if _has_speech_word(words):

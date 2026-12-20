@@ -966,7 +966,7 @@ def test_native_elevenlabs_speaker_names_become_one_sanitised_note_and_labels_st
     segs = from_elevenlabs_native(raw, part(), notes)
     assert [n for n in notes if "speaker names" in n] == [
         "ElevenLabs inferred speaker names (a guess by the vendor, not checked, not used as labels): "
-        "speaker_0 = Chair Smith (2); speaker_1 = J. Lopez"]
+        "Speaker 1 = Chair Smith (2); Speaker 2 = J. Lopez"]  # labels as shown, one higher than the ids
     assert {s.speaker for s in segs if s.kind == "speech"} == {"Speaker 1", "Speaker 2"}
 
 
