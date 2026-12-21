@@ -9,7 +9,13 @@ import pathlib
 
 import pytest
 
-_KEY_VARS = ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY", "ASR_PILOT_ENV_FILE")
+_KEY_VARS = (
+    "OPENAI_API_KEY",
+    "DEEPGRAM_API_KEY",
+    "OPENROUTER_API_KEY",
+    "ELEVENLABS_API_KEY",
+    "ASR_TRANSCRIPTION_ENV_FILE",
+)
 
 
 @pytest.fixture(autouse=True)

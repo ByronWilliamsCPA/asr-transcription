@@ -1,7 +1,10 @@
 [project]
 name = "asr-transcription"
 version = "0.1.0"
-description = "Pilot comparing speech-to-text models on public meeting audio"
+description = "Compare speech-to-text models on public meeting audio"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = ["httpx>=0.27", "jinja2>=3.1"]
 

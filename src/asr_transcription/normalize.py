@@ -350,8 +350,8 @@ def _elevenlabs_confidence(logprob: Any) -> float | None:
     """exp(logprob) clipped to [0, 1]; None when the vendor gave no usable number.
 
     #ASSUME: logprob is a natural log (the docs say only "in [-infinity, 0]; higher means more confident"),
-    and exp() of it is a probability. #VERIFY: compare the converted values with the audio on the smoke
-    run (.superpowers/sdd/native-elevenlabs-smoke-report.md); correlate with human-corrected errors before
+    and exp() of it is a probability. #VERIFY: compare the converted values with the audio on a smoke
+    run of the native endpoint; correlate with human-corrected errors before
     using it to prioritise review.
     """
     if isinstance(logprob, bool) or not isinstance(logprob, (int, float)) or math.isnan(logprob):
@@ -388,7 +388,7 @@ def from_elevenlabs_native(raw: JSON, part: Part, notes: list[str] | None = None
     # Request and response follow the official docs (research 2026-12-20): words[] holds text, start, end,
     # type (word | spacing | audio_event), speaker_id and logprob. There is no segments[] in the response.
     # #ASSUME: words with a null start or end are rare (the schema allows null); they are skipped with a note.
-    # #VERIFY: the 2026-12-20 smoke run response (.superpowers/sdd/native-elevenlabs-smoke-report.md).
+    # #VERIFY: inspect the raw response of a native smoke run for words with a null start or end.
     # No claim is made here that speaker ids are consistent across the file: that is for the run to show.
     words, _ = _scribe_clean_words(_elevenlabs_words(raw.get("words")), notes)
     names = raw.get("speaker_names")

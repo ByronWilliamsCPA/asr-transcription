@@ -27,7 +27,7 @@ the vendor and can hide or reshape vendor-specific request fields and responses.
   endpoint takes the whole file in one request (see ADR 0004 for how those calls
   are protected from double billing).
 - API keys come from environment variables only (or a `.env` file named by
-  `ASR_PILOT_ENV_FILE`, of which only the known key names are read and which is never
+  `ASR_TRANSCRIPTION_ENV_FILE`, of which only the known key names are read and which is never
   sourced). Keys are never written to files, logs or commit history.
 
 ## Consequences

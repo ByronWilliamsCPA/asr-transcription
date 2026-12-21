@@ -1,5 +1,9 @@
 """Load API keys by exact name from the environment or a .env file.
 
+Search order: process environment variables always win; a key missing from the environment is then
+filled from the file named by ASR_TRANSCRIPTION_ENV_FILE if that variable is set, otherwise from a
+`.env` in the current working directory. No other location is searched.
+
 The .env file is parsed line by line and never executed or sourced. The whole file text is read
 into memory, but only the named keys are kept; every other line is discarded unparsed.
 
@@ -14,7 +18,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 KEY_NAMES = ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY", "ELEVENLABS_API_KEY")
-ENV_FILE_VAR = "ASR_PILOT_ENV_FILE"
+ENV_FILE_VAR = "ASR_TRANSCRIPTION_ENV_FILE"
 
 
 class MissingKeyError(RuntimeError):
@@ -46,7 +50,7 @@ def _candidate_files(environ: Mapping[str, str], env_file: Path | None) -> list[
         return [env_file]
     if environ.get(ENV_FILE_VAR):
         return [Path(environ[ENV_FILE_VAR])]
-    return [Path.cwd() / ".env", Path.home() / "dev" / "homelab-infra" / ".env"]
+    return [Path.cwd() / ".env"]
 
 
 def _environment_keys(environ: Mapping[str, str]) -> dict[str, str]:
