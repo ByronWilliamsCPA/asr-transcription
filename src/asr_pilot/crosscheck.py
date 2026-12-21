@@ -207,15 +207,19 @@ def _expand_contraction(tok: str) -> list[str]:
     return [tok.replace("'", "")]
 
 
-def _number_subs(digits: str, index: int, lead: bool) -> list[_Sub]:
-    """One digit token (commas already removed) as sub-tokens: a number, an ordinal or decade, or number plus "k"."""
+def _number_subs(digits: str, index: int, lead: bool, money: bool = False) -> list[_Sub]:
+    """One digit token (commas already removed) as sub-tokens: a number, an ordinal or decade, or number plus "k".
+
+    A bare "m" is minutes or metres as often as million, so it scales the number only after a currency symbol
+    (`money`): "$5m" is 5,000,000 but "5m" stays 5 and the word m.
+    """
     m = _NUMBER.fullmatch(digits)
     assert m is not None  # the tokeniser only hands over digit tokens of this shape
     number, suffix = m.group(1), m.group(2)
     if suffix in ("st", "nd", "rd", "th", "s"):  # 21st, 1990s: compared as written, no numeric value
         return [_Sub(digits, index, index, "num", lead=lead)]
     if suffix in _SUFFIX_SCALE:
-        if suffix == "k" and number in _PLAN_NUMBERS:
+        if (suffix == "k" and number in _PLAN_NUMBERS) or (suffix == "m" and not money):
             return [_Sub(number, index, index, "num", Decimal(number), lead),
                     _Sub(suffix, index, index, "word", lead=False)]
         value = Decimal(number) * _SUFFIX_SCALE[suffix]
@@ -234,7 +238,7 @@ def _subtokens(text: str, index: int, stats: NormStats) -> list[_Sub]:
         elif tok == "%":
             out.append(_Sub("percent", index, index, "word", lead=lead))
         elif tok[0].isdigit():
-            out.extend(_number_subs(tok.replace(",", ""), index, lead))
+            out.extend(_number_subs(tok.replace(",", ""), index, lead, any(o.text == "$" for o in out)))
         elif tok in FILLERS:
             stats.fillers += 1
         elif tok in DECADE_WORDS:
@@ -829,7 +833,8 @@ CONNECTIVES = frozenset(
 
 def _sounds_alike(x: str, y: str, ratio: float, single: bool) -> bool:
     """The phonetic test: same consonant skeleton and lengths within 60%, plus, for a lone-word term, spelling
-    that is close once plurals and c/k are ignored (ratio of the stems at least 0.6).
+    that is close once plurals and c/k are ignored (ratio of the stems, or of the words as spoken, at least 0.6; the
+    plain ratio keeps purrs and pairs for PERS, whose stem "per" would otherwise drop them).
 
     The skeleton alone matches keen, kin and ken to Kane, and pure to PERS; the stem ratio keeps those out while
     leaving kain, ones, pre and peer in. It cannot tell pro from pre (the same ratio to PERS), so "pro" stays a
@@ -840,7 +845,25 @@ def _sounds_alike(x: str, y: str, ratio: float, single: bool) -> bool:
         return False
     if not single:
         return True
-    return _similarity(_stem(x), _stem(y)) >= 0.6
+    return max(_similarity(_stem(x), _stem(y)), ratio) >= 0.6  # the unstemmed pair too: purrs for PERS
+
+
+# Letters that sound alike enough to be confused (the Soundex groups); r is left out because a spoken "r" after a
+# vowel is often not heard or not written (opeb for OPERF), and vowels, h, w and y carry no consonant.
+_SOUND_CLASS = {**dict.fromkeys("bfpv", "1"), **dict.fromkeys("cgjkqsxz", "2"), **dict.fromkeys("dt", "3"),
+                "l": "4", **dict.fromkeys("mn", "5")}
+
+
+def _sound_classes(word: str) -> str:
+    """The word's consonants as sound classes, r, vowels, h, w and y dropped, repeats collapsed (opeb and operf: 11)."""
+    return re.sub(r"(.)\1+", r"\1", "".join(_SOUND_CLASS.get(ch, "") for ch in word))
+
+
+def _shares_stem_prefix(x: str, y: str, ratio: float) -> bool:
+    """A lone term of 5 or more letters and a word that start alike, are about as long and have the same consonant
+    sound classes: opeb for OPERF. Open, larger and however (also close in spelling) have other classes and stay out."""
+    return (len(y) >= 5 and x[:3] == y[:3] and abs(len(x) - len(y)) <= 1 and ratio >= 0.6
+            and _sound_classes(x) == _sound_classes(y))
 
 
 def _word_alike(x: str, y: str, fuzzy_min: float, single: bool) -> tuple[str, float] | None:
@@ -862,6 +885,8 @@ def _word_alike(x: str, y: str, fuzzy_min: float, single: bool) -> tuple[str, fl
     if single and fuzzy and not phon:
         fuzzy = (x[0] == y[0] and abs(len(x) - len(y)) <= max(1, int(0.25 * len(y)))
                  and (len(y) > 4 or ratio >= 0.8))
+    if single and not (fuzzy or phon) and _shares_stem_prefix(x, y, ratio):
+        return "fuzzy", ratio
     if not (fuzzy or phon):
         return None
     return ("fuzzy+phonetic" if fuzzy and phon else "fuzzy" if fuzzy else "phonetic"), max(ratio, 0.8 if phon else 0.0)
@@ -1058,9 +1083,12 @@ def event_in_flagged(event: TermEvent, flagged: Sequence[int]) -> bool:
 class TermWatch:
     """Positions a term-watch rule flags, kept in two parts that must be reported apart.
 
-    `variants`: near-variants of a listed term found by the matcher (nothing in them was read off this meeting's
-    transcripts, so this part is out-of-sample). `twins`: positions holding a word of the twin list, which was read
-    off known confusions in this one meeting, so any catch rate it earns is in-sample (circular). `union` is both.
+    `variants`: near-variants of a listed term found by the matcher. They are the same positions the term search
+    reports as candidates, so they cannot say how many real mis-hearings the watch finds (the matcher agreeing with
+    itself is not recall), and the matcher's tightening was tuned on this meeting's known confusions. Only the extra
+    review seconds they cost mean anything here; recall needs a human-labelled sample. `twins`: positions holding a
+    word of the twin list, which was read off known confusions in this one meeting, so any catch rate it earns is
+    in-sample (circular). `union` is both.
     """
 
     variants: list[int]
@@ -1215,8 +1243,9 @@ def resolve_duration(requested: float | None, last_end: float) -> tuple[float, s
     """The recording length the percentages are taken over: (seconds, where it came from, warnings).
 
     An explicit request wins. Otherwise the 2026-12 meeting's length is used when the last word ends within 5% of
-    it (so the percentages stay comparable with the earlier analysis); any other recording takes the end of its
-    last word.
+    it (so the percentages stay comparable with the earlier analysis), and a warning says so, because a different
+    recording of about that length would silently take the same denominator; any other recording takes the end of
+    its last word.
     """
     if requested is not None:
         warnings = [f"duration {requested:g} s is shorter than the last word ({last_end:.1f} s); "
@@ -1224,7 +1253,10 @@ def resolve_duration(requested: float | None, last_end: float) -> tuple[float, s
         return requested, "argument", warnings
     if 0.95 * DEFAULT_DURATION <= last_end <= DEFAULT_DURATION:
         return (DEFAULT_DURATION, f"default for the 2026-12 meeting ({DEFAULT_DURATION} s); last word ends at "
-                f"{last_end:.1f} s", [])
+                f"{last_end:.1f} s",
+                [f"duration defaulted to the 2026-12 meeting's {DEFAULT_DURATION} s because the last word ends at "
+                 f"{last_end:.1f} s ({100 * last_end / DEFAULT_DURATION:.1f}% of it); if this is a different "
+                 "recording, pass --duration"])
     return last_end, f"derived from last word end ({last_end:.1f} s)", []
 
 
@@ -1490,17 +1522,24 @@ def tables_markdown(result: Mapping[str, Any]) -> str:
              f"{result['duration']} s ({result.get('duration_source', 'given')}). Listening minutes assume 1.5x "
              "playback. Nothing here is an error rate.", ""]
     if twins:
-        lines += ["Term watch is shown in two parts. The variant part is out-of-sample. The twin list "
-                  f"({', '.join(sorted(twins['words']))}) was read off this meeting's known confusions, so every "
-                  "catch rate it earns is in-sample (circular).", ""]
+        lines += ["Term watch is shown in two parts. The variant part is matcher-based: it flags the positions the "
+                  "term search calls candidates, so it has no recall estimate (that needs a human-labelled sample) "
+                  f"and only its extra review seconds are meaningful. The twin list ({', '.join(sorted(twins['words']))})"
+                  " was read off this meeting's known confusions, so every catch rate it earns is in-sample "
+                  "(circular).", ""]
+    if result.get("duration_warnings"):
+        lines += ["Duration warnings:", "", *[f"- {w}" for w in result["duration_warnings"]], ""]
     sc = result.get("self_check") or []
     if sc:
         lines += ["## Self-check: one vendor alone, words below 0.90", "",
                   "| Run | Words | Flagged | Windows | Seconds | Expected windows | Expected seconds | Reproduced |",
                   "|---|---|---|---|---|---|---|---|"]
         for r in sc:
+            has_expected = r["expected_windows"] is not None
             lines.append(f"| {r['run']} | {r['words']} | {r['flagged']} | {r['windows']} | {r['covered_seconds']} | "
-                         f"{r['expected_windows']} | {r['expected_seconds']} | {r['reproduced']} |")
+                         f"{r['expected_windows'] if has_expected else 'n/a'} | "
+                         f"{r['expected_seconds'] if has_expected else 'n/a'} | "
+                         f"{r['reproduced'] if has_expected else 'n/a'} |")
         lines.append("")
     for run, v in result["variants"].items():
         lines += [f"## {run} against the ElevenLabs native run", "",
@@ -1525,7 +1564,7 @@ def tables_markdown(result: Mapping[str, Any]) -> str:
                              f"{m['listen_minutes']} |")
             lines += ["", "| Plus term watch | Windows | Seconds | % of audio | Added |", "|---|---|---|---|---|"]
             for name, parts in s["with_term_watch"].items():
-                lines += [_watch_line(f"{name} + variants (out-of-sample)", parts["variant_watch"]),
+                lines += [_watch_line(f"{name} + variants (matcher-based)", parts["variant_watch"]),
                           _watch_line(f"{name} + twins (in-sample, circular)", parts["twin_watch_in_sample"]),
                           _watch_line(f"{name} + both", parts["union"])]
             lines.append("")

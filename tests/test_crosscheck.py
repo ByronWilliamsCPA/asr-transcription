@@ -96,6 +96,9 @@ def test_money_and_percent_flags():
     ("10K", ["10000"]),
     ("5bn", ["5000000000"]),
     ("401k", ["401", "k"]),
+    ("5m", ["5", "m"]),
+    ("1.5m", ["1.5", "m"]),
+    ("$5m", ["5000000"]),
     ("401(k)", ["401", "k"]),
     ("1990s", ["1990s"]),
     ("mid-20s", ["mid", "20s"]),
@@ -276,6 +279,16 @@ def test_single_sided_position_is_high_only_if_its_present_side_is():
     assert cc.is_high(positions[-1], 0.5, 0.9)
 
 
+def test_confidence_exactly_at_the_cutoff_is_high_and_just_below_is_low():
+    a = cc.normalize_words(words("we met right", [1.0, 0.9, 0.99]))
+    b = cc.normalize_words(words("we met right", [1.0, 0.9, 0.99]))
+    positions = cc.align(a, b)
+    assert [cc.is_high(p, 0.9, 0.9) for p in positions] == [True, True, True]
+    assert [cc.is_high(p, 0.99, 0.99) for p in positions] == [True, False, True]
+    assert [cc.is_high(p, 1.0, 1.0) for p in positions] == [True, False, False]
+    assert cc.is_high(positions[1], 0.9, 0.9000001) is False  # one side at the cutoff is not enough for the other
+
+
 def test_policy_flag_sets():
     positions = build_positions()
     flags = cc.policy_flags(positions, 0.9, 0.9)
@@ -442,6 +455,43 @@ def test_plural_stem_is_compared_for_short_terms():
     assert variants("a pure pro pre peer view", "PERS") == [("variant", "pro"), ("variant", "pre"), ("variant", "peer")]
 
 
+def test_an_unstemmed_spoken_plural_is_kept_for_a_short_acronym():
+    # PERS stems to "per", so purrs (stem "purr") alone falls under 0.6; the spoken pair is scored too.
+    assert variants("the purrs and pairs here", "PERS") == [("variant", "purrs"), ("variant", "pairs")]
+
+
+def test_a_dropped_letter_for_a_long_lone_term_is_found_without_admitting_english_words():
+    """opeb has OPERF's first three letters, is one letter shorter and has the same consonant sound classes."""
+    for word in ("opeb", "opef", "opers", "operfs"):
+        assert variants(f"said {word} then", "OPERF") == [("variant", word)], word
+    for word in ("open", "operate", "opens", "ope"):
+        assert variants(f"said {word} then", "OPERF") == [], word
+    assert variants("a larger share however", "Larrieu") == []
+    assert variants("however it goes", "Howard") == []
+    assert variants("a truly opeb review", "OPERF") == [("variant", "opeb")]
+
+
+def test_the_prefix_rule_is_for_lone_terms_of_five_letters_or_more():
+    assert variants("said pre now", "PERS") == [("variant", "pre")]  # unchanged: reached by the phonetic route
+    assert variants("said perk now", "PERS") == []  # same prefix, length and sound classes, but 4 letters
+    assert variants("said opeb review", "OPERF Review") == []  # a multi-word term is not matched on one word
+
+
+@pytest.mark.parametrize(("text", "term"), [
+    ("our union SEIU local", "Aon"),
+    ("the size of fixed income", "SAIF"),
+    ("the pure universe and pure practices", "PERS"),
+    ("try to make it better and make the same choices", "Meketa"),
+])
+def test_ordinary_english_dropped_in_the_tightening_stays_dropped(text, term):
+    assert variants(text, term) == []
+
+
+def test_ones_and_peer_remain_candidates_for_short_acronyms():
+    assert variants("new ones and a peer", "Aon") == [("variant", "ones")]
+    assert variants("a peer universe", "PERS") == [("variant", "peer")]
+
+
 # ---------------------------------------------------------------- term events
 
 def term_case(a_text, b_text, ca=1.0, cb=1.0):
@@ -491,7 +541,7 @@ def test_term_watch_flags_near_variants_and_twins_not_exact_terms():
     assert watched == [3, 4]
 
 
-def test_term_watch_keeps_out_of_sample_variants_apart_from_in_sample_twins():
+def test_term_watch_keeps_matcher_variants_apart_from_in_sample_twins():
     a = cc.normalize_words(words("the MIRK review murk plan centre"))
     b = cc.normalize_words(words("the MIRK review murk plan centre"))
     positions = cc.align(a, b)
@@ -640,6 +690,7 @@ def test_crosscheck_command_writes_the_analysis_files(tmp_path):
     assert sweep["policies"]["P3"]["flagged"] == 2
     md = (out / "tables.md").read_text()
     assert md.startswith("#") and "in-sample" in md
+    assert "matcher-based" in md and "out-of-sample" not in md and "no recall estimate" in md
     assert "agree_high" in json.loads((out / "audit-sample.json").read_text())["cells"]
 
 
@@ -781,8 +832,24 @@ def test_small_replace_blocks_use_the_dp_and_raise_no_warning():
 def test_duration_comes_from_the_argument_the_meeting_default_or_the_data():
     assert cc.resolve_duration(120.0, 100.0) == (120.0, "argument", [])
     seconds, source, warnings = cc.resolve_duration(None, 7200.0)
-    assert seconds == cc.DEFAULT_DURATION and "default" in source and warnings == []
+    assert seconds == cc.DEFAULT_DURATION and "default" in source
+    assert len(warnings) == 1 and "defaulted" in warnings[0] and "--duration" in warnings[0]  # never silent
     seconds, source, warnings = cc.resolve_duration(None, 3000.0)
     assert seconds == 3000.0 and source.startswith("derived") and warnings == []
     seconds, _, warnings = cc.resolve_duration(50.0, 100.0)
     assert seconds == 50.0 and "shorter than the last word" in warnings[0]
+
+
+def test_tables_markdown_prints_na_for_a_self_check_without_an_expected_figure_and_the_duration_warnings():
+    result = {"duration": 100.0, "duration_source": "default", "duration_warnings": ["duration defaulted: check it"],
+              "self_check": [
+                  {"run": "known", "words": 10, "flagged": 2, "windows": 1, "covered_seconds": 3.0,
+                   "expected_windows": 1, "expected_seconds": 3.0, "reproduced": True},
+                  {"run": "book", "words": 10, "flagged": 2, "windows": 1, "covered_seconds": 3.0,
+                   "expected_windows": None, "expected_seconds": None, "reproduced": False}],
+              "variants": {}}
+    md = cc.tables_markdown(result)
+    assert "| known | 10 | 2 | 1 | 3.0 | 1 | 3.0 | True |" in md
+    assert "| book | 10 | 2 | 1 | 3.0 | n/a | n/a | n/a |" in md
+    assert "None" not in md and "False" not in md
+    assert "- duration defaulted: check it" in md
