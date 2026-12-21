@@ -13,6 +13,7 @@ classify each position -> flag positions under a policy -> turn flagged position
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import re
@@ -20,7 +21,7 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -34,6 +35,7 @@ PLAYBACK_SPEED = 1.5
 CUTOFFS = (0.80, 0.90, 0.95, 0.99)
 Row = dict[str, Any]
 CELLS: tuple[str, ...] = ("agree_high", "agree_low", "disagree_high", "disagree_low")
+POLICIES = ("P1", "P2", "P2b", "P2+disagree_high", "P2+agree_low", "P3", "P4", "P5")
 _EPS = 1e-9
 
 # ----------------------------------------------------------------------------------------- words
@@ -82,8 +84,6 @@ def load_elevenlabs_native_words(raw: JSON) -> list[Word]:
 
 def load_openrouter_elevenlabs_words(raw_dir: Path) -> list[Word]:
     """Words of the chunked OpenRouter Scribe run: chunk-relative times plus the chunk start from the sidecar."""
-    import json
-
     out: list[Word] = []
     for path in sorted(raw_dir.glob("part-[0-9][0-9][0-9].json")):
         meta = json.loads(path.with_suffix(".meta.json").read_text())
@@ -127,13 +127,20 @@ STOP_CAPS = frozenset({"i", "right", "yeah", "yes", "no", "sure", "okay", "so", 
                        "thanks", "thank", "all", "any", "if", "we", "it", "that", "this", "there", "what", "how",
                        "you", "why", "when", "also", "can", "could", "would", "do", "did", "is", "are", "or"})
 
+# Numbers: grouped thousands, an optional decimal part, then an optional whole-word suffix (ordinal, decade "s",
+# k/m/b/bn magnitude). A suffix is taken only when no letter follows it, so "10km" is the number 10 and the word "km".
+_SUFFIX_SCALE = {"k": 10**3, "m": 10**6, "b": 10**9, "bn": 10**9}
+_NUMBER = re.compile(r"(\d+(?:\.\d+)?)(st|nd|rd|th|bn|k|m|b|s)?")
 _SUB = re.compile(
     r"\$|%"
-    r"|\d+(?:,\d{3})+(?:\.\d+)?(?:st|nd|rd|th)?(?![^\W\d_])"
-    r"|\d+(?:\.\d+)?(?:st|nd|rd|th)?(?![^\W\d_])"
-    r"|\d+"
+    r"|\d+(?:,\d{3})*(?:\.\d+)?(?:(?:st|nd|rd|th|bn|k|m|b|s)(?![^\W\d_]))?"
     r"|[^\W\d_]+(?:['\u2019][^\W\d_]+)*"
 )
+# "401k" names a retirement plan, written "401(k)" elsewhere: keep it as 401 and the word k, not 401 thousand.
+_PLAN_NUMBERS = frozenset({"401"})
+# A spoken decade is compared with its written form ("twenties" and "20s").
+DECADE_WORDS = {"twenties": "20s", "thirties": "30s", "forties": "40s", "fifties": "50s", "sixties": "60s",
+                "seventies": "70s", "eighties": "80s", "nineties": "90s"}
 
 
 @dataclass
@@ -200,6 +207,23 @@ def _expand_contraction(tok: str) -> list[str]:
     return [tok.replace("'", "")]
 
 
+def _number_subs(digits: str, index: int, lead: bool) -> list[_Sub]:
+    """One digit token (commas already removed) as sub-tokens: a number, an ordinal or decade, or number plus "k"."""
+    m = _NUMBER.fullmatch(digits)
+    assert m is not None  # the tokeniser only hands over digit tokens of this shape
+    number, suffix = m.group(1), m.group(2)
+    if suffix in ("st", "nd", "rd", "th", "s"):  # 21st, 1990s: compared as written, no numeric value
+        return [_Sub(digits, index, index, "num", lead=lead)]
+    if suffix in _SUFFIX_SCALE:
+        if suffix == "k" and number in _PLAN_NUMBERS:
+            return [_Sub(number, index, index, "num", Decimal(number), lead),
+                    _Sub(suffix, index, index, "word", lead=False)]
+        value = Decimal(number) * _SUFFIX_SCALE[suffix]
+        return [_Sub(_canon(value), index, index, "num", value, lead)]
+    value = Decimal(number)
+    return [_Sub(_canon(value), index, index, "num", value, lead)]
+
+
 def _subtokens(text: str, index: int, stats: NormStats) -> list[_Sub]:
     out: list[_Sub] = []
     for m in _SUB.finditer(unicodedata.normalize("NFKC", text).lower().replace("&", " and ")):
@@ -210,15 +234,11 @@ def _subtokens(text: str, index: int, stats: NormStats) -> list[_Sub]:
         elif tok == "%":
             out.append(_Sub("percent", index, index, "word", lead=lead))
         elif tok[0].isdigit():
-            digits = tok.replace(",", "")
-            ordinal = re.search(r"(st|nd|rd|th)$", digits)
-            if ordinal:
-                out.append(_Sub(digits, index, index, "num", lead=lead))
-            else:
-                value = Decimal(digits)
-                out.append(_Sub(_canon(value), index, index, "num", value, lead))
+            out.extend(_number_subs(tok.replace(",", ""), index, lead))
         elif tok in FILLERS:
             stats.fillers += 1
+        elif tok in DECADE_WORDS:
+            out.append(_Sub(DECADE_WORDS[tok], index, index, "num", lead=lead))
         elif tok in ROMAN:
             out.append(_Sub(str(ROMAN[tok]), index, index, "num", Decimal(ROMAN[tok]), lead))
         else:
@@ -351,8 +371,10 @@ def normalize_words(words: Sequence[Word], stats: NormStats | None = None) -> li
     "twenty twenty four", ordinals such as "twenty first" and "21st", Roman II to XII); contractions expand
     ("don't" to "do not", "it's" to "it is", other "'s" kept as a plural-looking "s"); colloquial forms expand
     ("gonna", "kinda", "alright", "ok"); the fillers uh, um, er, ah, hmm, mm, uhm, umm, erm, mhm are dropped and
-    counted in `stats`. Not handled: "5.08" against "5 point o 8", decades ("20s"), spelled-out letters joined by
-    spaces (see the compound rule in `align`).
+    counted in `stats`. Written magnitudes and decades are single tokens: "10K" and "ten thousand" agree, "$1.5B"
+    and "1.5 billion" agree, "1990s" stays one token ("401k" is 401 and the word k, like "401(k)"). Not handled:
+    "5.08" against "5 point o 8", spoken decades ("nineteen nineties"), spelled-out letters joined by spaces (see the
+    compound rule in `align`).
     """
     stats = stats if stats is not None else NormStats()
     subs: list[_Sub] = []
@@ -402,19 +424,45 @@ class Position:
 
 
 _MAX_DP_CELLS = 4000
+# A substitution pairs two words the two vendors placed at about the same time; the pairing pass never pairs
+# words whose starts are further apart than this, whatever they look like.
+MAX_SUBSTITUTION_GAP_SECONDS = 5.0
+
+
+@dataclass
+class AlignStats:
+    """What the pairing pass did: how many differing blocks it solved exactly and how many it had to pair by index."""
+
+    refined_blocks: int = 0
+    fallback_blocks: int = 0
+    fallback_tokens: int = 0  # tokens of both sides in the fallback blocks
+    max_cells: int = 0  # the largest block, in dynamic-programming cells (len(a) * len(b))
+
+    def as_dict(self) -> dict[str, int]:
+        """The counters as a plain dict, for tables.json."""
+        return asdict(self)
 
 
 def _similarity(x: str, y: str) -> float:
     return SequenceMatcher(None, x, y).ratio()
 
 
-def _refine(a: Sequence[Token], b: Sequence[Token]) -> list[Position]:
-    """Pair up a replace block: substitutions of similar words, inserts, deletes, and joined/split compounds."""
+def _refine(a: Sequence[Token], b: Sequence[Token], stats: AlignStats | None = None) -> list[Position]:
+    """Pair up a replace block: substitutions of similar words, inserts, deletes, and joined/split compounds.
+
+    A block over `_MAX_DP_CELLS` cells is paired by index instead (and counted in `stats`), which can only add
+    substitutions and inserts, never hide a difference.
+    """
     n, m = len(a), len(b)
+    stats = stats if stats is not None else AlignStats()
+    stats.max_cells = max(stats.max_cells, n * m)
     if n * m > _MAX_DP_CELLS:
+        stats.fallback_blocks += 1
+        stats.fallback_tokens += n + m
         out = [Position((a[i],), (b[i],), "sub") for i in range(min(n, m))]
         out += [Position((t,), (), "a_only") for t in a[m:]]
         return out + [Position((), (t,), "b_only") for t in b[n:]]
+    stats.refined_blocks += 1
     inf = float("inf")
     cost = [[inf] * (m + 1) for _ in range(n + 1)]
     move: list[list[tuple[int, int] | None]] = [[None] * (m + 1) for _ in range(n + 1)]
@@ -429,7 +477,7 @@ def _refine(a: Sequence[Token], b: Sequence[Token]) -> list[Position]:
                 options.append((1, 0, 1.0))
             if j < m:
                 options.append((0, 1, 1.0))
-            if i < n and j < m:
+            if i < n and j < m and abs(a[i].start - b[j].start) <= MAX_SUBSTITUTION_GAP_SECONDS:
                 x, y = a[i].text, b[j].text
                 options.append((1, 1, 0.0 if x == y else 0.4 + 1.1 * (1.0 - _similarity(x, y))))
             if i + 1 < n and j < m and a[i].text + a[i + 1].text == b[j].text:
@@ -459,31 +507,31 @@ def _refine(a: Sequence[Token], b: Sequence[Token]) -> list[Position]:
     return out
 
 
-def _mark_repeats(positions: list[Position]) -> list[Position]:
+def mark_repeats(positions: list[Position]) -> list[Position]:
+    """Mark a one-sided position whose word repeats the same side's word in an adjacent position (a stutter)."""
     out = list(positions)
     for k, p in enumerate(positions):
         if p.kind not in ("a_only", "b_only"):
             continue
         side = "a" if p.kind == "a_only" else "b"
         token = (p.a if side == "a" else p.b)[0].text
-        neighbours: list[str] = []
-        for q in (positions[k - 1] if k else None, positions[k + 1] if k + 1 < len(positions) else None):
-            if q is not None:
-                tokens = q.a if side == "a" else q.b
-                if tokens:
-                    neighbours.append(tokens[-1 if q is positions[k - 1] else 0].text)
+        before = (positions[k - 1].a if side == "a" else positions[k - 1].b) if k > 0 else ()
+        after = (positions[k + 1].a if side == "a" else positions[k + 1].b) if k + 1 < len(positions) else ()
+        neighbours = [t.text for t in (before[-1:] + after[:1])]
         if token in neighbours:
             out[k] = replace(p, repeat=True)
     return out
 
 
-def align(a: Sequence[Token], b: Sequence[Token]) -> list[Position]:
+def align(a: Sequence[Token], b: Sequence[Token], stats: AlignStats | None = None) -> list[Position]:
     """Word-level alignment of two token lists into positions, in time order of the lists.
 
     Whole-file difflib alignment finds the long agreeing runs; every differing block is then paired by a small
     edit-distance pass in which a substitution costs less the more alike the two words are, and 2-to-1 or 1-to-2
-    groups whose letters concatenate to the same string ("non core" and "noncore") count as a match.
+    groups whose letters concatenate to the same string ("non core" and "noncore") count as a match. `stats`, when
+    given, collects how many blocks were solved and how many fell back to index pairing.
     """
+    stats = stats if stats is not None else AlignStats()
     sm = SequenceMatcher(None, [t.text for t in a], [t.text for t in b], autojunk=False)
     blocks: list[list[int | bool]] = []  # [i1, i2, j1, j2, anchored]
     ops = sm.get_opcodes()
@@ -505,8 +553,8 @@ def align(a: Sequence[Token], b: Sequence[Token]) -> list[Position]:
         elif j1 == j2:
             positions += [Position((t,), (), "a_only") for t in a[i1:i2]]
         else:
-            positions += _refine(a[i1:i2], b[j1:j2])
-    return _mark_repeats(positions)
+            positions += _refine(a[i1:i2], b[j1:j2], stats)
+    return mark_repeats(positions)
 
 
 # -------------------------------------------------------------------------- classification
@@ -524,6 +572,7 @@ def _edges(raw: str) -> str:
 
 
 def classify(position: Position, name_tokens: frozenset[str] = frozenset()) -> Classification:
+    """Agree (identical, case or punctuation only, formatting) or the kind of disagreement at one position."""
     if position.kind == "match":
         raw_a = " ".join(t.raw for t in position.a)
         raw_b = " ".join(t.raw for t in position.b)
@@ -535,7 +584,7 @@ def classify(position: Position, name_tokens: frozenset[str] = frozenset()) -> C
     if position.kind in ("a_only", "b_only"):
         return Classification(False, "insertion_deletion", "repeat" if position.repeat else "dropped_word")
     tokens = position.a + position.b
-    if any(re.fullmatch(r"\d+(\.\d+)?", t.text) for t in tokens):
+    if any(re.fullmatch(r"\d+(\.\d+)?(st|nd|rd|th|s)?", t.text) for t in tokens):
         return Classification(False, "number", "")
     if any(t.capitalised for t in tokens) or any(t.text in name_tokens for t in tokens):
         return Classification(False, "proper_name", "")
@@ -560,14 +609,42 @@ def is_high(p: Position, cutoff_a: float, cutoff_b: float) -> bool:
 
 
 def cell_of(p: Position, cutoff_a: float, cutoff_b: float) -> str:
+    """The 2x2 cell of a position: agree or disagree crossed with high or low confidence."""
     return f"{'agree' if p.kind == 'match' else 'disagree'}_{'high' if is_high(p, cutoff_a, cutoff_b) else 'low'}"
 
 
 def cell_counts(positions: Iterable[Position], cutoff_a: float, cutoff_b: float) -> dict[str, int]:
+    """Positions per 2x2 cell."""
     counts = dict.fromkeys(CELLS, 0)
     for p in positions:
         counts[cell_of(p, cutoff_a, cutoff_b)] += 1
     return counts
+
+
+def is_one_sided(p: Position) -> bool:
+    """A word present in only one vendor's transcript here (an insertion, a deletion or a repeat)."""
+    return p.kind in ("a_only", "b_only")
+
+
+def cell_split(positions: Iterable[Position], cutoff_a: float, cutoff_b: float) -> dict[str, dict[str, int]]:
+    """The two disagree cells split into substitutions and one-sided positions (repeats counted separately too).
+
+    A one-sided position is "high" whenever the vendor that has a word is confident, so under the owner's literal
+    rule (P2) it is not mandatory; this split shows how much of each disagree cell that is. `one_sided_repeat` is
+    the part of `one_sided` that repeats a neighbouring word of the same vendor.
+    """
+    split = {cell: {"substitution": 0, "one_sided": 0, "one_sided_repeat": 0}
+             for cell in ("disagree_high", "disagree_low")}
+    for p in positions:
+        cell = cell_of(p, cutoff_a, cutoff_b)
+        if cell not in split:
+            continue
+        if is_one_sided(p):
+            split[cell]["one_sided"] += 1
+            split[cell]["one_sided_repeat"] += int(p.repeat)
+        else:
+            split[cell]["substitution"] += 1
+    return split
 
 
 def policy_flags(positions: Sequence[Position], cutoff_a: float, cutoff_b: float) -> dict[str, list[int]]:
@@ -575,10 +652,11 @@ def policy_flags(positions: Sequence[Position], cutoff_a: float, cutoff_b: float
 
     P1 everything that is not (agree and high); P2 the owner's literal rule, disagree and low; P3 any
     disagreement; P4 any low-confidence word from either vendor; P5 where the two vendors' own low-confidence
-    sets differ. P2+disagree_high and P2+agree_low add each undefined cell to P2 (so they equal P3 and P4).
+    sets differ. P2b is P2 with every one-sided position treated as low confidence (a word one vendor has and the
+    other lacks is disagree and low, so it is mandatory). P2+disagree_high and P2+agree_low add each undefined cell
+    to P2 (so they equal P3 and P4).
     """
-    flags: dict[str, list[int]] = {name: [] for name in
-                                   ("P1", "P2", "P2+disagree_high", "P2+agree_low", "P3", "P4", "P5")}
+    flags: dict[str, list[int]] = {name: [] for name in POLICIES}
     for i, p in enumerate(positions):
         cell = cell_of(p, cutoff_a, cutoff_b)
         low_a = p.conf_a is not None and p.conf_a < cutoff_a
@@ -587,6 +665,8 @@ def policy_flags(positions: Sequence[Position], cutoff_a: float, cutoff_b: float
             flags["P1"].append(i)
         if cell == "disagree_low":
             flags["P2"].append(i)
+        if cell == "disagree_low" or is_one_sided(p):
+            flags["P2b"].append(i)
         if cell in ("disagree_low", "disagree_high"):
             flags["P2+disagree_high"].append(i)
             flags["P3"].append(i)
@@ -602,6 +682,8 @@ def matched_cutoff(conf_a: Sequence[float], cutoff_a: float, conf_b: Sequence[fl
     """The cutoff for B (flag below it) that flags as many B words as `cutoff_a` flags A words."""
     target = sum(1 for c in conf_a if c < cutoff_a)
     ordered = sorted(conf_b)
+    if not ordered:
+        return cutoff_a  # nothing to match against
     best, best_gap = ordered[0], None
     for value in sorted(set(ordered)):
         gap = abs(bisect_left(ordered, value) - target)
@@ -644,11 +726,12 @@ class Surface:
 def surface(spans: Sequence[tuple[float, float]], flagged: Sequence[int], total_seconds: float) -> Surface:
     windows = review_windows(spans, flagged)
     covered = sum(end - start for start, end in windows)
-    return Surface(len(set(flagged)), len(windows), covered, 100.0 * covered / total_seconds,
-                   covered / PLAYBACK_SPEED / 60.0)
+    percent = 100.0 * covered / total_seconds if total_seconds > 0 else 0.0
+    return Surface(len(set(flagged)), len(windows), covered, percent, covered / PLAYBACK_SPEED / 60.0)
 
 
 def position_spans(positions: Sequence[Position]) -> list[tuple[float, float]]:
+    """(start, end) of every position, the input of `review_windows`."""
     return [(p.start, p.end) for p in positions]
 
 
@@ -729,15 +812,43 @@ def term_tokens(term: str) -> list[str]:
     return [t.text for t in normalize_words([Word(term, 0.0, 0.0, 1.0)])]
 
 
+def _stem(word: str) -> str:
+    """The word without a plural s (when longer than 3 letters), spelled the way it sounds for c, ck and ph."""
+    base = word[:-1] if len(word) > 3 and word.endswith("s") else word
+    return base.replace("ph", "f").replace("ck", "k").replace("c", "k")
+
+
 def _stem_key(word: str) -> str:
-    return phonetic_key(word[:-1] if len(word) > 3 and word.endswith("s") else word)
+    return phonetic_key(_stem(word))
+
+
+# Words that end a spoken phrase without belonging to a name: a split match may not stop on one of these.
+CONNECTIVES = frozenset(
+    "and or of the a an to in on at for by so but is as it if be we".split())
+
+
+def _sounds_alike(x: str, y: str, ratio: float, single: bool) -> bool:
+    """The phonetic test: same consonant skeleton and lengths within 60%, plus, for a lone-word term, spelling
+    that is close once plurals and c/k are ignored (ratio of the stems at least 0.6).
+
+    The skeleton alone matches keen, kin and ken to Kane, and pure to PERS; the stem ratio keeps those out while
+    leaving kain, ones, pre and peer in. It cannot tell pro from pre (the same ratio to PERS), so "pro" stays a
+    candidate: the precision breakdown, not this rule, shows how often such a candidate is just an English word.
+    """
+    if not (len(x) >= 3 and len(y) >= 3 and _stem_key(x) == _stem_key(y) and ratio >= 0.5
+            and min(len(x), len(y)) >= 0.6 * max(len(x), len(y))):
+        return False
+    if not single:
+        return True
+    return _similarity(_stem(x), _stem(y)) >= 0.6
 
 
 def _word_alike(x: str, y: str, fuzzy_min: float, single: bool) -> tuple[str, float] | None:
     """How a transcript word relates to a listed word: ("exact"|"fuzzy"|"phonetic"|"fuzzy+phonetic", score) or None.
 
-    Fuzzy: difflib ratio on the letters at least `fuzzy_min`. Phonetic: the same consonant skeleton, a ratio of
-    at least 0.5 and the shorter word at least 60% as long as the longer. A lone-word term is held to more: the
+    Fuzzy: difflib ratio on the letters at least `fuzzy_min`. Phonetic: see `_sounds_alike` (the same consonant
+    skeleton, a ratio of at least 0.5 and the shorter word at least 60% as long as the longer; a lone-word term
+    also needs close stems). A lone-word term is held to more on the fuzzy route too: the
     same first letter (or the same skeleton), a length within a quarter, and, for 4 letters or fewer, a ratio of at
     least 0.8.
     """
@@ -746,8 +857,7 @@ def _word_alike(x: str, y: str, fuzzy_min: float, single: bool) -> tuple[str, fl
     if len(x) < 2 or len(y) < 2:
         return None
     ratio = _similarity(x, y)
-    phon = (len(x) >= 3 and len(y) >= 3 and _stem_key(x) == _stem_key(y) and ratio >= 0.5
-            and min(len(x), len(y)) >= 0.6 * max(len(x), len(y)))
+    phon = _sounds_alike(x, y, ratio, single)
     fuzzy = ratio >= fuzzy_min
     if single and fuzzy and not phon:
         fuzzy = (x[0] == y[0] and abs(len(x) - len(y)) <= max(1, int(0.25 * len(y)))
@@ -769,7 +879,8 @@ def _gram_matches(gram: Sequence[str], want: Sequence[str], fuzzy_min: float) ->
         ratio = _similarity(joined, cat)
         if ratio >= max(fuzzy_min, 0.85):
             return "fuzzy", ratio
-        if ratio >= 0.6 and len(cat) >= 4 and phonetic_key(joined) == phonetic_key(cat):
+        if (ratio >= 0.6 and len(cat) >= 4 and phonetic_key(joined) == phonetic_key(cat)
+                and gram[-1] not in CONNECTIVES):
             return "phonetic", 0.8
         return None
     allowed = 1 if len(want) >= 4 else 0
@@ -943,23 +1054,46 @@ def event_in_flagged(event: TermEvent, flagged: Sequence[int]) -> bool:
     return k < len(flagged) and flagged[k] <= event.hi
 
 
-def term_watch_positions(positions: Sequence[Position], a_tokens: Sequence[Token], b_tokens: Sequence[Token],
-                         terms: Iterable[str], twins: Mapping[str, str] = DEFAULT_TWINS,
-                         fuzzy_min: float = 0.75,
-                         indexes: tuple[TokenIndex, TokenIndex] | None = None) -> list[int]:
-    """Positions a "term watch" rule flags: a near-variant of a listed term (not the exact term) or a twin word."""
+@dataclass(frozen=True)
+class TermWatch:
+    """Positions a term-watch rule flags, kept in two parts that must be reported apart.
+
+    `variants`: near-variants of a listed term found by the matcher (nothing in them was read off this meeting's
+    transcripts, so this part is out-of-sample). `twins`: positions holding a word of the twin list, which was read
+    off known confusions in this one meeting, so any catch rate it earns is in-sample (circular). `union` is both.
+    """
+
+    variants: list[int]
+    twins: list[int]
+
+    @property
+    def union(self) -> list[int]:
+        """Positions flagged by either part."""
+        return sorted(set(self.variants) | set(self.twins))
+
+
+def term_watch(positions: Sequence[Position], a_tokens: Sequence[Token], b_tokens: Sequence[Token],
+               terms: Iterable[str], twins: Mapping[str, str] = DEFAULT_TWINS, fuzzy_min: float = 0.75,
+               indexes: tuple[TokenIndex, TokenIndex] | None = None) -> TermWatch:
+    """Positions a "term watch" rule flags: near-variants of a listed term (not the exact term) and twin words."""
     a_map, b_map = _position_maps(positions)
     ia, ib = indexes or (TokenIndex(a_tokens), TokenIndex(b_tokens))
-    watched: set[int] = set()
+    from_variants: set[int] = set()
     for term in terms:
         for index, pmap in ((ia, a_map), (ib, b_map)):
             for h in find_term(index, term, fuzzy_min):
                 if h.kind == "variant":
-                    watched.update(pmap[k] for k in range(h.first, h.last + 1))
-    for i, p in enumerate(positions):
-        if any(t.text in twins for t in p.a + p.b):
-            watched.add(i)
-    return sorted(watched)
+                    from_variants.update(pmap[k] for k in range(h.first, h.last + 1))
+    from_twins = {i for i, p in enumerate(positions) if any(t.text in twins for t in p.a + p.b)}
+    return TermWatch(sorted(from_variants), sorted(from_twins))
+
+
+def term_watch_positions(positions: Sequence[Position], a_tokens: Sequence[Token], b_tokens: Sequence[Token],
+                         terms: Iterable[str], twins: Mapping[str, str] = DEFAULT_TWINS,
+                         fuzzy_min: float = 0.75,
+                         indexes: tuple[TokenIndex, TokenIndex] | None = None) -> list[int]:
+    """The union of `term_watch` (variant part and twin part). Prefer `term_watch`, which keeps them apart."""
+    return term_watch(positions, a_tokens, b_tokens, terms, twins, fuzzy_min, indexes).union
 
 
 # ------------------------------------------------------------------ risk tokens, speakers, sample
@@ -1068,7 +1202,6 @@ DEFAULT_EL = "elevenlabs-scribe-v3-native"
 DEFAULT_OPENROUTER = "elevenlabs-scribe-v2"
 DEFAULT_DG_RUNS = ("deepgram-nova-3", "deepgram-nova-3-book")
 DEFAULT_DURATION = 7224.372
-POLICIES = ("P1", "P2", "P2+disagree_high", "P2+agree_low", "P3", "P4", "P5")
 # Windows-and-merge numbers from .superpowers/sdd/review-burden-analysis.md, one vendor alone, flagged below 0.90.
 SELF_CHECK_EXPECTED = {
     DEFAULT_OPENROUTER: (265, 978.0),
@@ -1078,9 +1211,24 @@ SELF_CHECK_EXPECTED = {
 TWIN_SECTION_LIMIT = 3
 
 
-def _read_json(path: Path) -> JSON:
-    import json
+def resolve_duration(requested: float | None, last_end: float) -> tuple[float, str, list[str]]:
+    """The recording length the percentages are taken over: (seconds, where it came from, warnings).
 
+    An explicit request wins. Otherwise the 2026-12 meeting's length is used when the last word ends within 5% of
+    it (so the percentages stay comparable with the earlier analysis); any other recording takes the end of its
+    last word.
+    """
+    if requested is not None:
+        warnings = [f"duration {requested:g} s is shorter than the last word ({last_end:.1f} s); "
+                    "percentages can exceed 100"] if requested < last_end else []
+        return requested, "argument", warnings
+    if 0.95 * DEFAULT_DURATION <= last_end <= DEFAULT_DURATION:
+        return (DEFAULT_DURATION, f"default for the 2026-12 meeting ({DEFAULT_DURATION} s); last word ends at "
+                f"{last_end:.1f} s", [])
+    return last_end, f"derived from last word end ({last_end:.1f} s)", []
+
+
+def _read_json(path: Path) -> JSON:
     return json.loads(path.read_text())
 
 
@@ -1115,6 +1263,7 @@ def self_check(words_by_run: Mapping[str, Sequence[Word]], cutoff: float = 0.90)
 
 
 def name_vocab(groups: Mapping[str, str]) -> frozenset[str]:
+    """Lower-case words of the listed people and organisations, used to tell a proper-name disagreement."""
     vocab: set[str] = set()
     for term, group in groups.items():
         if group in ("people", "organisations"):
@@ -1127,8 +1276,14 @@ def _surface_dict(s: Surface) -> Row:
             "percent": round(s.percent, 2), "listen_minutes": round(s.listen_minutes, 1)}
 
 
-def _scheme(positions: Sequence[Position], cut_a: float, cut_b: float, total: float,
-            watch: Sequence[int]) -> Row:
+def _watched(base: Row, spans: Sequence[tuple[float, float]], flagged: Sequence[int], extra: Sequence[int],
+             total: float) -> Row:
+    s = surface(spans, sorted(set(flagged) | set(extra)), total)
+    return {**_surface_dict(s), "extra_windows": s.windows - int(base["windows"]),
+            "extra_seconds": round(s.covered_seconds - float(base["covered_seconds"]), 1)}
+
+
+def _scheme(positions: Sequence[Position], cut_a: float, cut_b: float, total: float, watch: TermWatch) -> Row:
     spans = position_spans(positions)
     flags = policy_flags(positions, cut_a, cut_b)
     cells = cell_counts(positions, cut_a, cut_b)
@@ -1139,16 +1294,15 @@ def _scheme(positions: Sequence[Position], cut_a: float, cut_b: float, total: fl
         words_a[cell] += len(p.a)
         words_b[cell] += len(p.b)
     surfaces = {name: _surface_dict(surface(spans, flags[name], total)) for name in POLICIES}
-    watched = {}
-    for name in ("P1", "P2"):
-        combined = sorted(set(flags[name]) | set(watch))
-        s = surface(spans, combined, total)
+    watched: Row = {}
+    for name in ("P1", "P2", "P2b"):
         base = surfaces[name]
-        watched[name] = {**_surface_dict(s),
-                         "extra_windows": s.windows - int(base["windows"]),
-                         "extra_seconds": round(s.covered_seconds - float(base["covered_seconds"]),
-                                                1)}
-    return {"cut_a": round(cut_a, 4), "cut_b": round(cut_b, 4), "cells": cells, "cell_words_a": words_a,
+        watched[name] = {
+            "variant_watch": _watched(base, spans, flags[name], watch.variants, total),
+            "twin_watch_in_sample": _watched(base, spans, flags[name], watch.twins, total),
+            "union": _watched(base, spans, flags[name], watch.union, total)}
+    return {"cut_a": round(cut_a, 4), "cut_b": round(cut_b, 6), "cells": cells,
+            "disagree_split": cell_split(positions, cut_a, cut_b), "cell_words_a": words_a,
             "cell_words_b": words_b, "policies": surfaces, "with_term_watch": watched}
 
 
@@ -1169,17 +1323,29 @@ def _variant_summary(hits: Iterable[TermHit]) -> list[Row]:
     return rows
 
 
+_OUTCOMES = ("both_exact", "one_exact", "both_same_nonterm", "both_different")
+
+
 def _term_analysis(positions: Sequence[Position], a_tokens: Sequence[Token], b_tokens: Sequence[Token],
-                   indexes: tuple[TokenIndex, TokenIndex, TokenIndex | None], groups: Mapping[str, str], sent: Mapping[str, set[str]],
-                   cut_a: float, cut_b: float, total: float, fuzzy_min: float) -> Row:
+                   indexes: tuple[TokenIndex, TokenIndex, TokenIndex | None], groups: Mapping[str, str],
+                   sent: Mapping[str, set[str]], cut_a: float, cut_b: float, fuzzy_min: float,
+                   watch: TermWatch) -> Row:
+    """Per-term occurrences, and for every place where a vendor did not write the exact term a *candidate*.
+
+    A candidate is a place where a listed term was searched for and something near it was found. Nothing here
+    shows the candidate is an error: the precision of the search is unmeasured, and many candidates are ordinary
+    words. The breakdown says how much agreement there is at each one: `cand_one_exact` (one vendor wrote the term),
+    `cand_agree_same_high` and `cand_agree_same_low` (both wrote the same non-term word, both confident or not) and
+    `cand_differ` (the vendors wrote different words).
+    """
     ia, ib, it = indexes
     terms = list(groups)
     raw_events = term_events(positions, a_tokens, b_tokens, terms, fuzzy_min, (ia, ib))
     events = dedupe_events(raw_events)
     flags = policy_flags(positions, cut_a, cut_b)
     spans = position_spans(positions)
-    windows = {name: review_windows(spans, flags[name]) for name in ("P1", "P2", "P3", "P4", "P5")}
-    watch = term_watch_positions(positions, a_tokens, b_tokens, terms, fuzzy_min=fuzzy_min, indexes=(ia, ib))
+    names = ("P1", "P2", "P2b", "P3", "P4", "P5")
+    windows = {name: review_windows(spans, flags[name]) for name in names}
     per_term: dict[str, Row] = {}
     for term in terms:
         hits_a, hits_b = find_term(ia, term, fuzzy_min), find_term(ib, term, fuzzy_min)
@@ -1187,35 +1353,72 @@ def _term_analysis(positions: Sequence[Position], a_tokens: Sequence[Token], b_t
             "group": groups[term],
             "exact_a": sum(h.kind == "exact" for h in hits_a), "exact_b": sum(h.kind == "exact" for h in hits_b),
             "variants_a": _variant_summary(hits_a)[:6], "variants_b": _variant_summary(hits_b)[:6],
-            "in_keyterms": sorted(run for run, listed in sent.items() if term.lower() in listed)}
+            "in_keyterms": sorted(run for run, listed in sent.items() if term.lower() in listed),
+            "events": 0, "candidates": 0, "cand_one_exact": 0, "cand_agree_same_high": 0,
+            "cand_agree_same_low": 0, "cand_differ": 0, **dict.fromkeys(_OUTCOMES, 0)}
         if it is not None:
             hits_t = find_term(it, term, fuzzy_min)
             row["exact_third"] = sum(h.kind == "exact" for h in hits_t)
             row["variants_third"] = _variant_summary(hits_t)[:3]
         per_term[term] = row
+    variant_set, twin_set = set(watch.variants), set(watch.twins)
     event_rows: list[Row] = []
     for e in events:
         cell = event_cell(positions, e, cut_a, cut_b)
         row = {"term": e.term, "start": round(e.start, 1), "outcome": e.outcome, "a": e.a_render, "b": e.b_render,
                "exact_side": e.exact_side, "cell": cell}
-        for name in ("P1", "P2", "P3", "P4", "P5"):
+        for name in names:
             row[name] = event_in_flagged(e, flags[name])
             row[f"{name}_window"] = window_covers(windows[name], e.start, e.end)
-        row["watch"] = any(e.lo <= w <= e.hi for w in watch)
+        span = range(e.lo, e.hi + 1)
+        row["watch_variant"] = any(k in variant_set for k in span)
+        row["watch_twin_in_sample"] = any(k in twin_set for k in span)
+        row["watch_union"] = row["watch_variant"] or row["watch_twin_in_sample"]
         event_rows.append(row)
         pt = per_term[e.term]
-        pt["events"] = int(pt.get("events", 0)) + 1
-        if e.outcome != "both_exact":
-            pt["problems"] = int(pt.get("problems", 0)) + 1
-            pt[e.outcome] = int(pt.get(e.outcome, 0)) + 1
-    return {"terms": per_term, "events": event_rows, "watch_positions": len(watch)}
+        pt["events"] += 1
+        pt[e.outcome] += 1
+        if e.outcome == "both_exact":
+            continue
+        pt["candidates"] += 1
+        if e.outcome == "one_exact":
+            pt["cand_one_exact"] += 1
+        elif e.outcome == "both_different":
+            pt["cand_differ"] += 1
+        else:
+            pt["cand_agree_same_high" if cell.endswith("_high") else "cand_agree_same_low"] += 1
+    return {"terms": per_term, "events": event_rows,
+            "watch_positions": {"variants": len(watch.variants), "twins_in_sample": len(watch.twins),
+                                "union": len(watch.union)}}
+
+
+def _warnings(n_a: int, n_b: int, n_positions: int, total: float, align_stats: AlignStats | None) -> list[str]:
+    out: list[str] = []
+    for side, n, other_n in (("A", n_a, n_b), ("B", n_b, n_a)):
+        if n == 0:
+            out.append(f"transcript {side} is empty: every position is one-sided, nothing was compared"
+                       if other_n > 0 else f"transcript {side} is empty")
+    if n_positions == 0:
+        out.append("no aligned positions: every rate and surface below is zero")
+    if total <= 0:
+        out.append("recording duration is not positive: percentages are reported as 0")
+    if align_stats is not None and align_stats.fallback_blocks:
+        out.append(f"{align_stats.fallback_blocks} block(s) of differing words ({align_stats.fallback_tokens} tokens "
+                   f"in all) were over {_MAX_DP_CELLS} cells and were paired by index instead of exactly: the "
+                   "substitution/one-sided split is approximate inside them")
+    return out
 
 
 def analyse_variant(positions: Sequence[Position], a_tokens: Sequence[Token], b_tokens: Sequence[Token],
                     third: Sequence[Token] | None, groups: Mapping[str, str], sent: Mapping[str, set[str]],
                     total: float, fuzzy_min: float = 0.75, a_stats: NormStats | None = None,
-                    b_stats: NormStats | None = None, index_a: TokenIndex | None = None) -> Row:
-    """Every table for one pair of transcripts (A = ElevenLabs native, B = Deepgram)."""
+                    b_stats: NormStats | None = None, index_a: TokenIndex | None = None,
+                    align_stats: AlignStats | None = None) -> Row:
+    """Every table for one pair of transcripts (A = ElevenLabs native, B = Deepgram).
+
+    Empty or tiny input gives zeros and a warning, never an error. `align_stats` (from `align`) adds the
+    fallback counters and, if any block was paired by index, a warning.
+    """
     vocab = name_vocab(groups)
     classes = [classify(p, vocab) for p in positions]
     kinds: Counter[str] = Counter()
@@ -1231,7 +1434,7 @@ def analyse_variant(positions: Sequence[Position], a_tokens: Sequence[Token], b_
     ia = index_a if index_a is not None else TokenIndex(a_tokens)
     ib = TokenIndex(b_tokens)
     it = TokenIndex(third) if third is not None else None
-    watch = term_watch_positions(positions, a_tokens, b_tokens, terms, indexes=(ia, ib), fuzzy_min=fuzzy_min)
+    watch = term_watch(positions, a_tokens, b_tokens, terms, indexes=(ia, ib), fuzzy_min=fuzzy_min)
     sweep: Row = {}
     for c in CUTOFFS:
         sweep[f"{c:.2f}"] = _scheme(positions, c, c, total, watch)
@@ -1241,20 +1444,25 @@ def analyse_variant(positions: Sequence[Position], a_tokens: Sequence[Token], b_
     return {
         "tokens_a": len(a_tokens), "tokens_b": len(b_tokens), "positions": len(positions),
         "fillers_dropped": {"a": a_stats.fillers if a_stats else None, "b": b_stats.fillers if b_stats else None},
-        "agree_positions": agree, "agree_share": agree / len(positions),
+        "agree_positions": agree, "agree_share": agree / len(positions) if positions else 0.0,
         "formatting_only_positions": sum(1 for c in classes if c.agree and c.detail == "formatting"),
         "disagree_kinds": dict(kinds), "disagree_details": dict(details),
         "top_pairs": [{"a": a, "b": b, "count": n} for (a, b), n in pairs.most_common(40)],
         "sweep": sweep,
         "risk": risk_table(positions, vocab, main_cut, main_cut, total),
         "speakers": speaker_table(positions, main_cut, main_cut),
-        "terms": _term_analysis(positions, a_tokens, b_tokens, (ia, ib, it), groups, sent, main_cut, main_cut, total,
-                                fuzzy_min),
-        "term_watch_positions": len(watch),
+        "terms": _term_analysis(positions, a_tokens, b_tokens, (ia, ib, it), groups, sent, main_cut, main_cut,
+                                fuzzy_min, watch),
+        "twins": {"words": dict(DEFAULT_TWINS), "in_sample": True},
+        "term_watch_positions": {"variants": len(watch.variants), "twins_in_sample": len(watch.twins),
+                                 "union": len(watch.union)},
+        "alignment": align_stats.as_dict() if align_stats is not None else None,
+        "warnings": _warnings(len(a_tokens), len(b_tokens), len(positions), total, align_stats),
     }
 
 
 def alignment_rows(positions: Sequence[Position], vocab: frozenset[str], cutoff: float) -> list[Row]:
+    """One row per aligned position (text, raw text, confidences, class, kind, 2x2 cell) for alignment.json."""
     rows = []
     for p in positions:
         c = classify(p, vocab)
@@ -1269,11 +1477,22 @@ def alignment_rows(positions: Sequence[Position], vocab: frozenset[str], cutoff:
     return rows
 
 
+def _watch_line(label: str, block: Mapping[str, Any]) -> str:
+    return (f"| {label} | {block['windows']} | {block['covered_seconds']} | {block['percent']} | "
+            f"+{block['extra_windows']} windows, +{block['extra_seconds']} s |")
+
+
 def tables_markdown(result: Mapping[str, Any]) -> str:
     """A short readable summary of tables.json (the report takes the numbers from the JSON)."""
+    twins = result.get("twins") or {}
     lines = ["# Cross-check tables", "",
              "Review surface = merged windows (3 positions of context each side, gaps up to 2.0 s merge) over "
-             f"{result['duration']} s. Listening minutes assume 1.5x playback. Nothing here is an error rate.", ""]
+             f"{result['duration']} s ({result.get('duration_source', 'given')}). Listening minutes assume 1.5x "
+             "playback. Nothing here is an error rate.", ""]
+    if twins:
+        lines += ["Term watch is shown in two parts. The variant part is out-of-sample. The twin list "
+                  f"({', '.join(sorted(twins['words']))}) was read off this meeting's known confusions, so every "
+                  "catch rate it earns is in-sample (circular).", ""]
     sc = result.get("self_check") or []
     if sc:
         lines += ["## Self-check: one vendor alone, words below 0.90", "",
@@ -1286,13 +1505,28 @@ def tables_markdown(result: Mapping[str, Any]) -> str:
     for run, v in result["variants"].items():
         lines += [f"## {run} against the ElevenLabs native run", "",
                   f"Positions {v['positions']}; agree {v['agree_share']:.2%}.", ""]
+        if v.get("warnings"):
+            lines += ["Warnings:", "", *[f"- {w}" for w in v["warnings"]], ""]
+        if v.get("alignment"):
+            al = v["alignment"]
+            lines += [f"Alignment: {al['refined_blocks']} differing blocks solved exactly, {al['fallback_blocks']} "
+                      f"paired by index (largest block {al['max_cells']} cells).", ""]
         for scheme, s in v["sweep"].items():
+            split = s["disagree_split"]
             lines += [f"### Cutoff {scheme} (EL {s['cut_a']}, DG {s['cut_b']})", "",
                       "| Cell | Positions |", "|---|---|"]
             lines += [f"| {c} | {n} |" for c, n in s["cells"].items()]
+            lines += ["", "| Disagree cell | Substitution | One-sided | of which repeats |", "|---|---|---|---|"]
+            lines += [f"| {c} | {d['substitution']} | {d['one_sided']} | {d['one_sided_repeat']} |"
+                      for c, d in split.items()]
             lines += ["", "| Policy | Windows | Seconds | % of audio | Minutes at 1.5x |", "|---|---|---|---|---|"]
             for name, m in s["policies"].items():
                 lines.append(f"| {name} | {m['windows']} | {m['covered_seconds']} | {m['percent']} | "
                              f"{m['listen_minutes']} |")
+            lines += ["", "| Plus term watch | Windows | Seconds | % of audio | Added |", "|---|---|---|---|---|"]
+            for name, parts in s["with_term_watch"].items():
+                lines += [_watch_line(f"{name} + variants (out-of-sample)", parts["variant_watch"]),
+                          _watch_line(f"{name} + twins (in-sample, circular)", parts["twin_watch_in_sample"]),
+                          _watch_line(f"{name} + both", parts["union"])]
             lines.append("")
     return "\n".join(lines) + "\n"
