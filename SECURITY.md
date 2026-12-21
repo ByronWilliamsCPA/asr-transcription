@@ -13,6 +13,11 @@ vulnerability". Please do not open a public issue with details.
 If that option is not available, open an issue asking for a private contact,
 without including any details of the problem.
 
+## Response time
+
+Reports are acknowledged within 14 days of receipt. The maintainer will then
+keep the reporter updated until the issue is fixed or closed.
+
 ## Handling of keys and data
 
 - **API keys.** Keys are read only from environment variables, or from a `.env`
