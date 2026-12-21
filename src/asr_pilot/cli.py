@@ -286,6 +286,9 @@ def cmd_crosscheck(args) -> int:
     """Offline: align the native ElevenLabs run with each Deepgram run and size two-model review policies."""
     root = Path(args.root)
     dg_runs = [r for r in args.dg_runs.split(",") if r]
+    if not dg_runs:
+        print("crosscheck: --dg-runs needs at least one Deepgram run folder", file=sys.stderr)
+        return 1
     try:
         el_words = cc.load_run_words(root, args.el)
         dg_words = {run: cc.load_run_words(root, run) for run in dg_runs}
@@ -306,8 +309,14 @@ def cmd_crosscheck(args) -> int:
     a_tokens = cc.normalize_words(el_words, stats_a)
     if third_words is not None:
         third = cc.normalize_words(third_words)
-    result: cc.Row = {"duration": args.duration, "primary": dg_runs[0], "el": args.el,
-                                  "terms": len(groups), "variants": {}}
+    last_end = max((w.end for words in (el_words, *dg_words.values()) for w in words), default=0.0)
+    duration, duration_source, duration_warnings = cc.resolve_duration(args.duration, last_end)
+    for warning in duration_warnings:
+        print(f"crosscheck: {warning}", file=sys.stderr)
+    result: cc.Row = {"duration": duration, "duration_source": duration_source, "primary": dg_runs[0],
+                      "el": args.el, "terms": len(groups), "variants": {},
+                      "twins": {"words": dict(cc.DEFAULT_TWINS), "in_sample": True},
+                      "duration_warnings": duration_warnings}
     if not args.no_self_check:
         checks = {args.el: el_words, **dg_words}
         if third_words is not None:
@@ -319,14 +328,15 @@ def cmd_crosscheck(args) -> int:
     for run, words in dg_words.items():
         stats_b = cc.NormStats()
         b_tokens = cc.normalize_words(words, stats_b)
-        positions = cc.align(a_tokens, b_tokens)
+        align_stats = cc.AlignStats()
+        positions = cc.align(a_tokens, b_tokens, align_stats)
         sent_run = {args.el: sent_by_run[args.el], run: sent_by_run[run]}
         result["variants"][run] = cc.analyse_variant(
-            positions, a_tokens, b_tokens, third, groups, sent_run, args.duration, args.fuzzy,
-            stats_a, stats_b, index_a)
+            positions, a_tokens, b_tokens, third, groups, sent_run, duration, args.fuzzy,
+            stats_a, stats_b, index_a, align_stats)
         suffix = "" if run == dg_runs[0] else f"-{run.removeprefix('deepgram-nova-3-')}"
         (out / f"alignment{suffix}.json").write_text(json.dumps(
-            {"a": args.el, "b": run, "positions": cc.alignment_rows(positions, vocab, 0.90)}))
+            {"a": args.el, "b": run, "cutoff": 0.90, "positions": cc.alignment_rows(positions, vocab, 0.90)}))
         samples[run] = cc.audit_sample(positions, 0.90, 0.90, args.per_cell)
     primary = dg_runs[0]
     (out / "tables.json").write_text(json.dumps(result, indent=1))
@@ -391,7 +401,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--openrouter", default=cc.DEFAULT_OPENROUTER, help="chunked OpenRouter run for the term table")
     p.add_argument("--no-openrouter", action="store_true", help="leave out the OpenRouter third column")
     p.add_argument("--no-self-check", action="store_true", help="skip reproducing the earlier single-vendor numbers")
-    p.add_argument("--duration", type=float, default=cc.DEFAULT_DURATION, help="recording length in seconds")
+    p.add_argument("--duration", type=float, default=None,
+                   help="recording length in seconds (default: the 2026-12 meeting's length when the last word "
+                        "ends within 5%% of it, else the end of the last word)")
     p.add_argument("--per-cell", type=int, default=10, help="audit-sample windows per cell")
     p.add_argument("--fuzzy", type=float, default=0.75, help="fuzzy-match threshold for near variants of a term")
     p.add_argument("--out", default=None, help="output folder (default results/analysis/crosscheck)")
