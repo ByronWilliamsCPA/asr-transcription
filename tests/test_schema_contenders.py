@@ -1,8 +1,8 @@
 import json
 
-from asr_pilot.config import load_agenda, load_hints, load_terms
-from asr_pilot.contenders import CONTENDERS, KEY_FOR_VENDOR
-from asr_pilot.schema import Segment, Transcript
+from asr_transcription.config import load_agenda, load_hints, load_terms
+from asr_transcription.contenders import CONTENDERS, KEY_FOR_VENDOR
+from asr_transcription.schema import Segment, Transcript
 
 
 def test_ten_contenders_with_expected_ids():
@@ -72,7 +72,7 @@ def test_contender_prices_match_the_vendor_pages_checked_on_2026_12_17():
     # Deepgram: Nova-3 0.0043 plus keyterm prompting 0.0013. OpenRouter listing: scribe-v2 0.0000611 per second.
     # Gemini is billed per token; its 0.0194 is an effective per-minute figure from the 2026-12-19 smoke run
     # (reported cost 0.097 USD for 300 s), not a vendor price. The reported cost stays the authoritative figure.
-    from asr_pilot.contenders import CONTENDERS
+    from asr_transcription.contenders import CONTENDERS
 
     prices = {c.id: c.price_per_min for c in CONTENDERS.values()}
     assert prices == {

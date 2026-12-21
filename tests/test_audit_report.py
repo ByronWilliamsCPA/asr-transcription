@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from asr_pilot import audit, env
-from asr_pilot.audit import run_audit, summarize_axe, summarize_lighthouse
-from asr_pilot.report import build_report, excerpt, transcript_stats
-from asr_pilot.schema import Segment, Transcript
+from asr_transcription import audit, env
+from asr_transcription.audit import run_audit, summarize_axe, summarize_lighthouse
+from asr_transcription.report import build_report, excerpt, transcript_stats
+from asr_transcription.schema import Segment, Transcript
 
 
 def test_summarize_lighthouse_reports_score_and_failed_audits():
@@ -275,7 +275,7 @@ def test_build_report_tolerates_missing_summary_json(tmp_path):
 
 
 def test_report_notes_cell_shows_the_no_timestamps_note(tmp_path):
-    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+    from asr_transcription.normalize import NO_TIMESTAMPS_NOTE
 
     base = tmp_path / "gpt-transcribe"
     base.mkdir()
@@ -288,7 +288,7 @@ def test_report_notes_cell_shows_the_no_timestamps_note(tmp_path):
 
 
 def test_report_distinguishes_attempted_from_never_attempted_contenders(tmp_path):
-    from asr_pilot.contenders import CONTENDERS
+    from asr_transcription.contenders import CONTENDERS
 
     base = tmp_path / "whisper-1"
     base.mkdir()
@@ -312,7 +312,7 @@ def test_report_distinguishes_attempted_from_never_attempted_contenders(tmp_path
 
 
 def test_report_has_no_without_results_section_when_every_contender_ran(tmp_path):
-    from asr_pilot.contenders import CONTENDERS
+    from asr_transcription.contenders import CONTENDERS
 
     for cid in CONTENDERS:
         base = tmp_path / cid
@@ -331,7 +331,7 @@ def _raw_parts(base, indices):
 
 
 def _without_results_line(tmp_path, cid):
-    from asr_pilot.contenders import CONTENDERS
+    from asr_transcription.contenders import CONTENDERS
 
     section = build_report(tmp_path, []).split("## Contenders without results", 1)[1].split("\n## ", 1)[0]
     return next(line for line in section.splitlines() if f"({cid})" in line), CONTENDERS[cid].label

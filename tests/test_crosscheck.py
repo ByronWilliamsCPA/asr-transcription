@@ -6,9 +6,9 @@ import math
 
 import pytest
 
-from asr_pilot import crosscheck as cc
-from asr_pilot.cli import main
-from asr_pilot.crosscheck import Word
+from asr_transcription import crosscheck as cc
+from asr_transcription.cli import main
+from asr_transcription.crosscheck import Word
 
 
 def words(text, conf=1.0, start=0.0, step=1.0, speaker="s0"):

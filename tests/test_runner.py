@@ -3,10 +3,10 @@ import json
 import httpx
 import pytest
 
-from asr_pilot.audio import Part
-from asr_pilot.contenders import CONTENDERS
-from asr_pilot.runner import StaleRawError, load_verified_raws, run_contender, run_with_fallback
-from asr_pilot.vendors import ApiError
+from asr_transcription.audio import Part
+from asr_transcription.contenders import CONTENDERS
+from asr_transcription.runner import StaleRawError, load_verified_raws, run_contender, run_with_fallback
+from asr_transcription.vendors import ApiError
 
 
 def make_parts(tmp_path, n=2):

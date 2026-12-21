@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from asr_pilot import review
-from asr_pilot.cli import main
-from asr_pilot.review import (
+from asr_transcription import review
+from asr_transcription.cli import main
+from asr_transcription.review import (
     GROUP_LISTED,
     GROUP_OTHER,
     MAX_CONTEXT_WORDS,
@@ -29,7 +29,7 @@ from asr_pilot.review import (
     tally_files,
     tokens,
 )
-from asr_pilot.schema import Segment, Transcript
+from asr_transcription.schema import Segment, Transcript
 
 BASE = ("Welcome to the meeting. We will hear from team Kane today. He leads the fund. Thanks, Renee. "
         "Next item is the SAFE report. It is short. Then Cain will talk about pacing. "

@@ -22,8 +22,8 @@ the harness repeats the call:
 ## Decision
 
 - A contender whose API is `elevenlabs_stt` has `single_attempt` true (see
-  `src/asr_pilot/contenders.py`). The runner (`run_contender` and
-  `run_with_fallback` in `src/asr_pilot/runner.py`) makes exactly one HTTP request for
+  `src/asr_transcription/contenders.py`). The runner (`run_contender` and
+  `run_with_fallback` in `src/asr_transcription/runner.py`) makes exactly one HTTP request for
   it. It is never retried on 429, 5xx or transport errors, and never chunked.
 - On failure, the runner raises after that one request. It first records the error
   body (with the API key redacted) and an allow-list of response headers in

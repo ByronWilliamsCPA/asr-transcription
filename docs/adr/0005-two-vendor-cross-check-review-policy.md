@@ -14,7 +14,7 @@ rules that use that information.
 
 ## Decision
 
-`asr-pilot crosscheck` (`src/asr_pilot/crosscheck.py`) works offline on results
+`asr-transcription crosscheck` (`src/asr_transcription/crosscheck.py`) works offline on results
 already on disk and makes no vendor calls. It uses two vendors, ElevenLabs (the
 native run) and Deepgram:
 

@@ -102,7 +102,7 @@ def _without_results_note(run_dir: Path, cid: str) -> str:
 def build_report(run_dir: Path, spot_terms: list[str]) -> str:
     loaded = {cid: _load(run_dir, cid) for cid in CONTENDERS}
     loaded = {cid: v for cid, v in loaded.items() if v}
-    out = ["# ASR pilot report", "", "## Caveat", "", CAVEAT, "", "## Run summary", "",
+    out = ["# ASR transcription report", "", "## Caveat", "", CAVEAT, "", "## Run summary", "",
            "| Contender | Parts | Mode | Audio min | Wall s | Est. cost USD | Reported cost USD | Fallback |",
            "|---|---|---|---|---|---|---|---|"]
     for cid, (summary, _, _) in loaded.items():

@@ -1,4 +1,4 @@
-# ASR transcription pilot
+# ASR transcription
 
 Compares speech-to-text models on one public meeting recording and renders
 each result as an accessible HTML transcript. The decisions behind the design
@@ -10,10 +10,10 @@ those three names are read; the file is never sourced.
 
 Typical run:
 
-    uv run asr-pilot prep --source "/path/to/meeting.mp3"
-    uv run asr-pilot run all --smoke
-    uv run asr-pilot build all --smoke
-    uv run asr-pilot run all
-    uv run asr-pilot build all
-    uv run asr-pilot audit
-    uv run asr-pilot report
+    uv run asr-transcription prep --source "/path/to/meeting.mp3"
+    uv run asr-transcription run all --smoke
+    uv run asr-transcription build all --smoke
+    uv run asr-transcription run all
+    uv run asr-transcription build all
+    uv run asr-transcription audit
+    uv run asr-transcription report

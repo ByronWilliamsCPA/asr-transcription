@@ -4,12 +4,12 @@ import subprocess
 import httpx
 import pytest
 
-from asr_pilot import cli
-from asr_pilot.audio import load_parts
-from asr_pilot.cli import describe_shape, main
-from asr_pilot.contenders import CONTENDERS
-from asr_pilot.runner import _meta_for
-from asr_pilot.vendors import TIMEOUT
+from asr_transcription import cli
+from asr_transcription.audio import load_parts
+from asr_transcription.cli import describe_shape, main
+from asr_transcription.contenders import CONTENDERS
+from asr_transcription.runner import _meta_for
+from asr_transcription.vendors import TIMEOUT
 
 FAKE_KEY = "sk-test-FAKEKEY-0123456789"
 SECRET_BODY = "vendor says your key sk-test-FAKEKEY-0123456789 is bad, account acct_42"

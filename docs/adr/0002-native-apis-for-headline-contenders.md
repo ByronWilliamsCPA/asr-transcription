@@ -43,7 +43,7 @@ the vendor and can hide or reshape vendor-specific request fields and responses.
   authoritative figure, and the estimate for Gemini was wrong by a wide margin
   (`REPORT.md`, Cost and time).
 
-#ASSUME: model names, limits and prices recorded in `src/asr_pilot/contenders.py`
+#ASSUME: model names, limits and prices recorded in `src/asr_transcription/contenders.py`
 were correct on the dates they were read.
 #VERIFY: re-check each against the vendor documentation before any new paid run.
 
