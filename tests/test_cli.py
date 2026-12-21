@@ -551,7 +551,7 @@ def test_audit_all_continues_after_permission_or_os_error(tmp_path, monkeypatch,
 def test_build_and_audit_survive_an_unreadable_env_file(tmp_path, monkeypatch, capsys, command):
     bad = tmp_path / "bad.env"
     bad.write_bytes(b"OPENAI_API_KEY=\xff\xfe\xfa\n")  # not UTF-8
-    monkeypatch.setenv("ASR_PILOT_ENV_FILE", str(bad))
+    monkeypatch.setenv("ASR_TRANSCRIPTION_ENV_FILE", str(bad))
     monkeypatch.setenv("DEEPGRAM_API_KEY", FAKE_KEY)  # still redacted: env keys remain the fallback
     _make_audio(tmp_path)
     _good_gemini(tmp_path)
@@ -741,7 +741,7 @@ def test_run_by_id_without_the_elevenlabs_key_fails_before_any_call(tmp_path, mo
     _make_audio(tmp_path)
     for name in ("OPENAI_API_KEY", "DEEPGRAM_API_KEY", "OPENROUTER_API_KEY", "ELEVENLABS_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("ASR_PILOT_ENV_FILE", str(tmp_path / "no.env"))
+    monkeypatch.setenv("ASR_TRANSCRIPTION_ENV_FILE", str(tmp_path / "no.env"))
     monkeypatch.setattr(cli, "run_with_fallback", lambda *a, **k: pytest.fail("must not run"))
     assert main(["--root", str(tmp_path), "run", "elevenlabs-scribe-v3-native", "--smoke"]) == 1
     assert "ELEVENLABS_API_KEY" in capsys.readouterr().err

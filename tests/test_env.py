@@ -35,8 +35,41 @@ def test_file_fills_missing(tmp_path):
 
 def test_env_file_var_is_honored(tmp_path):
     path = write_env(tmp_path, "OPENAI_API_KEY=via_var\n")
-    keys = load_keys(environ={"ASR_PILOT_ENV_FILE": str(path)})
+    keys = load_keys(environ={"ASR_TRANSCRIPTION_ENV_FILE": str(path)})
     assert keys["OPENAI_API_KEY"] == "via_var"
+
+
+def test_env_in_working_directory_is_used(tmp_path):
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    (cwd / ".env").write_text("OPENAI_API_KEY=from_cwd\n")
+    assert load_keys(environ={}) == {"OPENAI_API_KEY": "from_cwd"}
+
+
+def test_env_file_var_replaces_the_working_directory_search(tmp_path):
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    (cwd / ".env").write_text("OPENAI_API_KEY=from_cwd\n")
+    named = tmp_path / "named.env"
+    named.write_text("DEEPGRAM_API_KEY=from_named\n")
+    keys = load_keys(environ={"ASR_TRANSCRIPTION_ENV_FILE": str(named)})
+    assert keys == {"DEEPGRAM_API_KEY": "from_named"}
+
+
+def test_old_env_file_variable_name_is_ignored(tmp_path):
+    path = write_env(tmp_path, "OPENAI_API_KEY=via_old_var\n")
+    assert load_keys(environ={"ASR_PILOT_ENV_FILE": str(path)}) == {}
+
+
+def test_loader_does_not_look_in_the_former_private_checkout_directory(tmp_path):
+    # An earlier version fell back to ~/dev/<private infra checkout>/.env. The name is assembled here
+    # so that no tracked file contains it. conftest points Path.home() at tmp_path/home and
+    # Path.cwd() at a directory without a .env.
+    infra = tmp_path / "home" / "dev" / ("homelab" + "-infra")
+    infra.mkdir(parents=True)
+    (infra / ".env").write_text("OPENAI_API_KEY=must_not_be_read\n")
+    (tmp_path / "home" / ".env").write_text("OPENAI_API_KEY=must_not_be_read\n")
+    assert load_keys(environ={}) == {}
 
 
 def test_empty_values_count_as_missing(tmp_path):
@@ -97,7 +130,7 @@ def test_load_keys_for_redaction_falls_back_to_env_keys_when_file_is_unreadable(
 
     bad = tmp_path / "bad.env"
     bad.write_bytes(b"DEEPGRAM_API_KEY=\xff\xfe\n")
-    environ = {"OPENAI_API_KEY": " oa1\n", "ASR_PILOT_ENV_FILE": str(bad)}
+    environ = {"OPENAI_API_KEY": " oa1\n", "ASR_TRANSCRIPTION_ENV_FILE": str(bad)}
     assert load_keys_for_redaction(environ=environ) == {"OPENAI_API_KEY": "oa1"}
 
 

@@ -206,8 +206,8 @@ def elevenlabs_form(c: Contender, hints: list[str]) -> JSON:
 
 def call_elevenlabs(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     # Native Speech to Text takes the whole file in one request (limit 5 GB / 15 h per the docs).
-    # #ASSUME: the request fields above are accepted together. #VERIFY: the 2026-12-20 smoke run
-    # (.superpowers/sdd/native-elevenlabs-smoke-report.md).
+    # #ASSUME: the request fields above are accepted together. #VERIFY: run a native smoke call
+    # (`run <elevenlabs contender id> --smoke`) and confirm the vendor accepts the request.
     with part.path.open("rb") as fh:
         response = client.post(
             ELEVENLABS_URL,

@@ -7,8 +7,8 @@ error rate, and confidence values are uncalibrated and differ in scale between v
 
 Pipeline: load words -> normalise to comparison tokens -> align the two token lists into positions ->
 classify each position -> flag positions under a policy -> turn flagged positions into review windows
-(3 positions of context each side, merged when the gap is at most 2.0 s, the method of
-.superpowers/sdd/review-burden-analysis.md) -> report covered seconds.
+(3 positions of context each side, merged when the gap is at most 2.0 s) -> report covered seconds. The same windowing was used to size
+review burden in the study, and the SELF_CHECK_EXPECTED numbers below come from that run.
 """
 
 from __future__ import annotations
@@ -1230,7 +1230,10 @@ DEFAULT_EL = "elevenlabs-scribe-v3-native"
 DEFAULT_OPENROUTER = "elevenlabs-scribe-v2"
 DEFAULT_DG_RUNS = ("deepgram-nova-3", "deepgram-nova-3-book")
 DEFAULT_DURATION = 7224.372
-# Windows-and-merge numbers from .superpowers/sdd/review-burden-analysis.md, one vendor alone, flagged below 0.90.
+# Review windows (count, covered seconds) measured on the study recording by an earlier standalone analysis
+# of the same windows-and-merge method: one vendor alone, flagged below 0.90 confidence.
+# #ASSUME: those figures are right for the study recording only. #VERIFY: the self-check compares them
+# against this module's output on that recording; do not expect them to hold for any other audio.
 SELF_CHECK_EXPECTED = {
     DEFAULT_OPENROUTER: (265, 978.0),
     "deepgram-nova-3": (464, 2414.5),
