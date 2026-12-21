@@ -82,7 +82,7 @@ def test_prepare_refuses_a_stale_original_copy(tmp_path):
         prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
 
 
-# --- Task 8 fix round 1: reruns against the preserved original --------------
+# --- re-running prepare against the preserved original and a missing source ---
 
 
 def _tone(path, seconds=12):

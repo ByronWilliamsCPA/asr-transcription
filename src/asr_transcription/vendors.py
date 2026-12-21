@@ -71,7 +71,7 @@ def _b64(part: Part) -> str:
 
 
 def openai_form(c: Contender, hints: list[str]) -> JSON:
-    # Verified in the Task 8 smoke run: OpenAI accepts "keywords[]" and "timestamp_granularities[]".
+    # Verified in a smoke run during the study: OpenAI accepts "keywords[]" and "timestamp_granularities[]".
     # gpt-transcribe supports response_format "json" only, so it returns text without timestamps.
     data: JSON = {"model": c.model}
     if c.model == "whisper-1":
@@ -83,7 +83,7 @@ def openai_form(c: Contender, hints: list[str]) -> JSON:
         if hints:
             data["keywords[]"] = hints
     elif c.model == "gpt-4o-transcribe-diarize":
-        # Verified in the Task 8 smoke run: diarized_json plus chunking_strategy=auto is accepted.
+        # Verified in a smoke run during the study: diarized_json plus chunking_strategy=auto is accepted.
         data.update({"response_format": "diarized_json", "chunking_strategy": "auto"})
     else:
         raise ValueError(f"unknown OpenAI model {c.model}")
@@ -106,14 +106,14 @@ QueryItem = tuple[str, str | int | float | bool | None]
 
 
 def deepgram_params(hints: list[str]) -> list[QueryItem]:
-    # Verified in the Task 8 smoke run: Nova-3 accepts repeated "keyterm" params and these flags.
+    # Verified in a smoke run during the study: Nova-3 accepts repeated "keyterm" params and these flags.
     params: list[QueryItem] = [("model", "nova-3"), ("smart_format", "true"), ("punctuate", "true"), ("diarize", "true"),
               ("utterances", "true"), ("paragraphs", "true"), ("language", "en")]
     return params + [("keyterm", h) for h in hints]
 
 
 def call_deepgram(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
-    # Verified in the Task 9 full run (2026-12-17): the whole 7224 s file (43.3 MB) was accepted in one
+    # Verified in a full run during the study (2026-12-17): the whole 7224 s file (43.3 MB) was accepted in one
     # request and answered in 17 s with no 504, so summary.json shows fallback false. The chunk fallback in
     # runner.py stays as a safety net for other files.
     response = client.post(

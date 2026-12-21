@@ -484,7 +484,7 @@ def test_real_data_count_balance_and_no_mapping_in_the_markup():
     assert not re.search(r"Speaker \d", " ".join(parsed.text))
 
 
-# --- fix round 1: shared context (C-1) -----------------------------------------------------------
+# --- shared context outside the changed passages ---
 
 _ARTICLE = re.compile(r'<article class="passage" id="(r[0-9a-f]+)".*?</article>', re.S)
 _VERSION = re.compile(r'<div class="version"[^>]*>\s*<h4[^>]*>Version ([AB])</h4>\s*<p>(.*?)</p>\s*'
@@ -666,7 +666,7 @@ def test_real_data_versions_are_identical_outside_the_marked_span():
         assert_identical_outside_marks(render_review_page(passages), 65)
 
 
-# --- fix round 1: opaque ids and the hash (I-4) --------------------------------------------------
+# --- opaque ids and the page hash ---
 
 def test_ids_are_not_the_diff_index_not_ordered_by_it_and_not_derived_from_the_text():
     diff = make_diff(BASE, BOOK)
@@ -713,7 +713,7 @@ def test_page_hash_changes_when_any_displayed_text_changes():
     assert page_hash([replace(passages[0], seconds=passages[0].seconds + 1), *passages[1:]]) != base_hash
 
 
-# --- fix round 1: seed (I-2) ---------------------------------------------------------------------
+# --- seed handling ---
 
 def test_the_default_seed_is_random_per_build_and_is_stored_only_in_the_key(tmp_path):
     seeds = set()
@@ -757,7 +757,7 @@ def test_an_explicit_seed_is_stored_and_reproducible(tmp_path):
     assert json.loads((run / "review-key.json").read_text())["seed"] == 424242
 
 
-# --- fix round 1: wording (I-1, spot terms) -------------------------------------------------------
+# --- tally wording about the baseline and spot terms ---
 
 def test_tally_says_the_baseline_had_the_standing_key_terms_and_qualifies_the_spot_terms():
     out = review.format_tally(tally(answers([(1, "a", "")]), synthetic_key()))
@@ -774,7 +774,7 @@ def test_the_page_module_and_cli_never_call_the_baseline_keyless():
     assert "no key terms" not in Path(review.__file__).read_text().lower()
 
 
-# --- fix round 1: tally never tracebacks (M-1, M-2, M-3) ------------------------------------------
+# --- tally never prints a traceback ---
 
 def run_tally(tmp_path, capsys, answers_bytes: bytes, key=None):
     key_path, ans_path = tmp_path / "k.json", tmp_path / "a.json"
@@ -901,7 +901,7 @@ def test_verdicts_and_key_values_are_checked_against_the_allowed_sets():
         tally(answers([(1, "a", "")]), key)
 
 
-# --- fix round 1: markup and script (M-6, M-7) ---------------------------------------------------
+# --- markup and script ---
 
 def test_version_groups_are_not_landmarks_and_the_script_builds_no_selector_from_stored_values():
     passages, _ = build()
@@ -915,7 +915,7 @@ def test_version_groups_are_not_landmarks_and_the_script_builds_no_selector_from
     assert "Saved answers are kept in this browser" in html and "pages opened from your computer" in html
 
 
-# --- fix round 1: atomic writes (M-8) ---------------------------------------------------------------
+# --- atomic writes ---
 
 def test_a_crash_while_rendering_leaves_neither_file_nor_a_temporary_file(tmp_path, monkeypatch):
     run, _ = write_run(tmp_path)
@@ -950,7 +950,7 @@ def test_a_crash_while_renaming_never_leaves_a_key_without_a_page(tmp_path, monk
     assert names - before == {"review.html"}, names - before
 
 
-# --- fix round 2 -----------------------------------------------------------------------------------
+# --- bidi marks, file cap, umask, key privacy, folder sync and wording ---
 
 def test_notes_lose_every_bidi_and_directional_mark():
     marks = [0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)]
@@ -1036,7 +1036,7 @@ def test_the_tally_counts_say_passage_once():
     assert "1 of 6 passages answered" in many and "Contains a listed term (3 passages)" in many
 
 
-# --- fix round 3 ---------------------------------------------------------------------------------------
+# --- the blind panel ---
 
 BANNED_ON_THE_PAGE = ("key-term", "key term", "keyterm", "gives that version away", "give that version away",
                       "baseline", "book", "boost", "newer", "69-term", "standing", "vocabulary")

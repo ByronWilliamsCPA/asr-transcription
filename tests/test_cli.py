@@ -409,7 +409,7 @@ def test_shape_command_prints_keys_and_types_only(tmp_path, capsys):
     assert "secret words" not in out
 
 
-# ---- fix round 2 ------------------------------------------------------------------------
+# ---- CLI resilience: unexpected exceptions, redaction, debug traceback, stale results ----
 
 def _broken_whisper(tmp_path):
     broken = tmp_path / "results" / "full" / "whisper-1"

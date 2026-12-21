@@ -36,7 +36,7 @@ ELEVENLABS_NO_WORDS_NOTE = (
 
 
 def speaker_label(value) -> str | None:
-    # Verified in the Task 8 smoke run: Deepgram ids are zero-based ints (0, 1, 2 seen), shown as id + 1;
+    # Verified in a smoke run during the study: Deepgram ids are zero-based ints (0, 1, 2 seen), shown as id + 1;
     # gpt-4o-transcribe-diarize uses letters (A to D seen), shown as "Speaker A".
     if value is None or value == "":
         return None
@@ -63,7 +63,7 @@ def _untimed(text: str, part: Part, notes: list[str] | None) -> list[Segment]:
 
 
 def from_openai_verbose(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
-    # Verified in the Task 8 smoke run: whisper-1 segment times start near 0 within the clip, so they are
+    # Verified in a smoke run during the study: whisper-1 segment times start near 0 within the clip, so they are
     # chunk-relative and part.start is added.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], None, s["text"].strip())
@@ -74,12 +74,12 @@ def from_openai_verbose(raw: JSON, part: Part, notes: list[str] | None = None) -
 
 
 def from_openai_json(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
-    # Verified in the Task 8 smoke run: gpt-transcribe returns text, languages and usage only, no timing.
+    # Verified in a smoke run during the study: gpt-transcribe returns text, languages and usage only, no timing.
     return _untimed(raw.get("text", ""), part, notes)
 
 
 def from_openai_diarized(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
-    # Verified in the Task 8 smoke run: times are chunk-relative and speakers are letters.
+    # Verified in a smoke run during the study: times are chunk-relative and speakers are letters.
     segs = [
         Segment(part.start + s["start"], part.start + s["end"], speaker_label(s.get("speaker")), s["text"].strip())
         for s in raw.get("segments", [])
@@ -89,7 +89,7 @@ def from_openai_diarized(raw: JSON, part: Part, notes: list[str] | None = None) 
 
 
 def from_deepgram(raw: JSON, part: Part, notes: list[str] | None = None) -> list[Segment]:
-    # Verified in the Task 8 smoke run: utterance times are chunk-relative and speaker ids zero-based.
+    # Verified in a smoke run during the study: utterance times are chunk-relative and speaker ids zero-based.
     # The last utterance end can overshoot the audio by about 2 s (301.99 against 300.06 in the smoke clip).
     results = raw.get("results", {})
     segs = [

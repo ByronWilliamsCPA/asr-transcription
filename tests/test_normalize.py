@@ -120,7 +120,7 @@ def test_normalize_single_part_has_no_speaker_warning():
     assert normalize(c, [(part(), raw)]).notes == []
 
 
-# --- Task 4 review fixes -------------------------------------------------
+# --- Gemini text parsing: missing stamps, fences, cues, speaker labels; response and offset handling ---
 
 
 def test_gemini_text_without_stamps_keeps_all_text_and_notes_it():
@@ -274,7 +274,7 @@ def test_openrouter_stt_applies_nonzero_part_offset_to_segments_and_cues():
     assert Segment(602.1, 602.9, None, "applause", "cue") in segs
 
 
-# --- Task 4 re-review fixes ----------------------------------------------
+# --- Gemini text parsing: colon lines, label shape and empty replies ---
 
 
 def test_gemini_text_unlabeled_sentence_ending_in_colon_stays_text():
@@ -336,7 +336,7 @@ def test_gemini_text_empty_reply_without_notes_list_returns_empty():
     assert from_gemini_text("", part()) == []
 
 
-# --- Task 8 fix round 1: vendors that return no timing ---------------------
+# --- vendors that return no timing ---
 
 
 def test_normalize_gpt_transcribe_notes_that_the_vendor_returned_no_timestamps():
@@ -746,7 +746,7 @@ def test_scribe_part_where_no_speaker_ever_appears_has_speaker_none():
     assert from_openrouter_stt(raw, part()) == [Segment(0.0, 0.5, None, "one two")]
 
 
-# --- ElevenLabs parser hardening, round 2 --------------------------------------------------------------
+# --- ElevenLabs parser hardening --------------------------------------------------------------
 
 
 def test_scribe_huge_integer_timestamps_are_malformed_not_an_overflow_error():

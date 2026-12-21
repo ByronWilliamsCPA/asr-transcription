@@ -1,6 +1,6 @@
 // Usage: node scoring/axe_audit.mjs <html-file> <out-json>
 // Runs axe-core (WCAG 2.0/2.1 A and AA rules) against a local file using system Chrome.
-// Verified in the Task 8 smoke run: puppeteer-core and axe-core run against a file URL with the system
+// Verified in a smoke run during the study: puppeteer-core and axe-core run against a file URL with the system
 // Chrome (CHROME_PATH or /usr/bin/google-chrome).
 import puppeteer from "puppeteer-core";
 import axe from "axe-core";
