@@ -4,7 +4,7 @@
 #   pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 
-# Baselines (basedpyright, bandit, detect-secrets) are recorded snapshots of
+# Baselines (basedpyright, detect-secrets) are recorded snapshots of
 # debt that existed when each linter was onboarded. They are not a license for
 # new violations: any finding not already in a baseline fails the hook.
 # Shrink a baseline by fixing findings and regenerating it; never grow it to
@@ -21,9 +21,9 @@ repos:
     hooks:
       - id: bandit
         # Scoped to src/: bandit B101 (assert) is expected in pytest tests.
-        # Baseline: .bandit-baseline.json (regenerate with
-        # `bandit -f json -o .bandit-baseline.json $(git ls-files "src/*.py")`).
-        args: ["-b", ".bandit-baseline.json"]
+        # No baseline: src/ is clean, and the two skips (B404, B603) live in
+        # [tool.bandit] in pyproject.toml, the same config the org CI reads.
+        args: ["-c", "pyproject.toml"]
         files: ^src/
 
   - repo: https://github.com/Yelp/detect-secrets
