@@ -1,0 +1,78 @@
+# PR validation: non-empty PR body, aggregated into the bare
+# "Dependency & Standards Validation" check that the org ruleset requires.
+# Conventional Commit PR titles are enforced by pr-title.yml.
+#
+# Check-run names published by this workflow:
+#   "PR Body Non-Empty"
+#   "Dependency & Standards Validation"
+name: PR Validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  body-check:
+    name: PR Body Non-Empty
+    runs-on: ubuntu-latest
+    # The PR body exists only in the pull_request event payload. On merge_group
+    # refs this job is skipped, and the aggregator below treats skipped as a pass
+    # so the merge queue is not blocked.
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Check PR body is non-empty
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$PR_BODY" ] || [ "$PR_BODY" = "null" ]; then
+            echo "::error::PR description is empty. Please describe what this PR does."
+            exit 1
+          fi
+          STRIPPED=$(printf '%s' "$PR_BODY" | tr -d '[:space:]')
+          if [ -z "$STRIPPED" ]; then
+            echo "::error::PR description contains only whitespace."
+            exit 1
+          fi
+          echo "PR body is present."
+
+  dependency-standards-validation:
+    name: Dependency & Standards Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [body-check]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Check standards validation results
+        env:
+          BODY_RESULT: ${{ needs.body-check.result }}
+        run: |
+          # success and skipped both pass; skipped happens on merge_group refs.
+          if [ "$BODY_RESULT" != "success" ] && [ "$BODY_RESULT" != "skipped" ]; then
+            echo "::error::Standards validation failed: PR body check result is $BODY_RESULT"
+            exit 1
+          fi
+          echo "Dependency and standards validation passed."

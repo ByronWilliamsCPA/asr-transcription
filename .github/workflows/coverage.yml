@@ -1,0 +1,39 @@
+# Coverage upload: downloads the coverage report produced by the CI workflow on
+# main and uploads it to Qlty, so coverage tracking stays in step with CI.
+#
+# Check-run names published by this workflow:
+#   "Upload Coverage to Qlty"  (reusable-workflow caller job; callee jobs are
+#                               prefixed "Upload Coverage to Qlty / <callee job>")
+name: Coverage (Qlty)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: 'CI workflow run ID to download coverage from'
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  upload-coverage:
+    name: Upload Coverage to Qlty
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ByronWilliamsCPA/.github/.github/workflows/python-qlty-coverage.yml@daee6ae560d8c22fa0bb45837b313e56f77e1532  # v12.1.9
+    with:
+      coverage-artifact-name: coverage-reports
+      coverage-file-path: coverage.xml
+      workflow-run-id: ${{ github.event.workflow_run.id != null && github.event.workflow_run.id || inputs.run-id }}
+      # Fail loudly on a missing token instead of silently skipping the upload.
+      skip-if-no-token: false
+      fail-on-upload-error: true
+    secrets:
+      QLTY_COVERAGE_TOKEN: ${{ secrets.QLTY_COVERAGE_TOKEN }}

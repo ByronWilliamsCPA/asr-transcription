@@ -1,0 +1,67 @@
+# CI: delegates the Python quality gates to the org reusable workflow, then
+# publishes the bare "CI Gate" check the standards manifest requires.
+#
+# Check-run names published by this workflow:
+#   "Python CI / <callee job>"  (reusable-workflow callee jobs, prefixed)
+#   "CI Gate"                   (local aggregator job, bare name)
+name: CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # The merge queue runs the same gate set as a pull request.
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Python CI
+    permissions:
+      contents: read
+    uses: ByronWilliamsCPA/.github/.github/workflows/python-ci.yml@daee6ae560d8c22fa0bb45837b313e56f77e1532  # v12.1.9
+    with:
+      python-version: '3.12'
+      # requires-python is ">=3.12", so the matrix covers 3.12 through the newest
+      # interpreter the org supports. Python 3.10 and 3.11 are below the floor.
+      enable-matrix-testing: true
+      python-versions-pr: '["3.12", "3.13", "3.14"]'
+      python-versions-comprehensive: '["3.12", "3.13", "3.14"]'
+      coverage-threshold: 80
+      # The build backend is hatchling, so uv must be allowed to build the
+      # project itself; do not pass --no-build.
+      no-build: false
+
+  # The reusable workflow publishes its own gate as "Python CI / CI Gate"
+  # (prefixed with the calling job name). This local job publishes the bare
+  # "CI Gate" name that the required-checks list expects.
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [ci]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Check CI results
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+        run: |
+          if [ "$CI_RESULT" != "success" ]; then
+            echo "::error::CI Gate failed: Python CI result is $CI_RESULT"
+            exit 1
+          fi
+          echo "CI Gate passed"
