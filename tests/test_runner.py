@@ -320,3 +320,82 @@ def test_defaults_contender_sidecar_lists_no_tag_audio_events_so_the_cache_tells
     other = CONTENDERS["elevenlabs-scribe-v3-native"]  # same raw files, other request shape: stale
     with pytest.raises(StaleRawError):
         load_verified_raws(other, parts, "whole", out / "raw")
+
+
+NATIVE_IDS = ["elevenlabs-scribe-v3-native", "elevenlabs-scribe-v2-native", "elevenlabs-scribe-v3-native-defaults"]
+
+
+def _native_failure_cases():
+    return [
+        ("504", lambda n, r: httpx.Response(504, json={"detail": "gateway timeout"})),
+        ("429", lambda n, r: httpx.Response(429, json={"detail": "busy"})),
+        ("503", lambda n, r: httpx.Response(503, json={"detail": "busy"})),
+        ("500", lambda n, r: httpx.Response(500, json={"detail": "boom"})),
+        ("ReadTimeout", lambda n, r: (_ for _ in ()).throw(httpx.ReadTimeout("slow"))),
+        ("ConnectError", lambda n, r: (_ for _ in ()).throw(httpx.ConnectError("down"))),
+        ("ReadError", lambda n, r: (_ for _ in ()).throw(httpx.ReadError("reset"))),
+    ]
+
+
+@pytest.mark.parametrize("cid", NATIVE_IDS)
+@pytest.mark.parametrize("label,script", _native_failure_cases(), ids=[c[0] for c in _native_failure_cases()])
+def test_native_elevenlabs_failure_makes_one_attempt_and_never_chunks(tmp_path, cid, label, script):
+    client, calls = scripted_client(script)
+    out = tmp_path / "out"
+    sleeps = []
+    with pytest.raises((ApiError, httpx.TransportError)):
+        run_with_fallback(CONTENDERS[cid], make_parts(tmp_path, 1), make_parts(tmp_path, 12), "xi-secret-key", [],
+                          out, client, sleep=sleeps.append)
+    assert len(calls) == 1  # no retry, no chunk calls: a second paid call must never be sent
+    assert sleeps == []
+    log = (out / "run.log").read_text() if (out / "run.log").exists() else ""
+    assert "fallback_to_chunks" not in log
+    assert not (out / "summary.json").exists()
+    assert "xi-secret-key" not in log
+
+
+def test_native_elevenlabs_failure_keeps_the_error_body_and_logs_the_failure(tmp_path):
+    client, calls = counting_client([(504, {"detail": "gateway timeout"})])
+    out = tmp_path / "out"
+    with pytest.raises(ApiError):
+        run_with_fallback(CONTENDERS["elevenlabs-scribe-v3-native"], make_parts(tmp_path, 1), make_parts(tmp_path, 12),
+                          "k", [], out, client, sleep=lambda s: None)
+    failure = json.loads((out / "raw" / "failure.json").read_text())
+    assert failure["status"] == 504 and "gateway timeout" in failure["body"]
+    records = [json.loads(line) for line in (out / "run.log").read_text().splitlines()]
+    assert any(r.get("event") == "failed" and r.get("reason") == 504 for r in records)
+    assert not list((out / "raw").glob("part-*"))  # nothing that could be mistaken for a result
+
+
+def test_native_elevenlabs_success_is_unchanged(tmp_path):
+    client, calls = counting_client([(200, {"words": [], "text": "hi"})])
+    out = tmp_path / "out"
+    raws = run_with_fallback(CONTENDERS["elevenlabs-scribe-v3-native"], make_parts(tmp_path, 1),
+                             make_parts(tmp_path, 12), "k", [], out, client, sleep=lambda s: None)
+    assert len(calls) == 1 and raws == [{"words": [], "text": "hi"}]
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["parts_mode"] == "whole" and summary["fallback"] is False
+
+
+def test_non_elevenlabs_whole_file_contender_still_falls_back_on_504_and_timeout(tmp_path):
+    for exc in (None, httpx.ReadTimeout("slow")):
+        def script(n, r, exc=exc):
+            if n == 1:
+                if exc is None:
+                    return httpx.Response(504, json={"err": "timeout"})
+                raise exc
+            return httpx.Response(200, json={"results": {}})
+
+        client, calls = scripted_client(script)
+        out = tmp_path / f"out-{type(exc).__name__}"
+        run_with_fallback(CONTENDERS["deepgram-nova-3"], make_parts(tmp_path, 1), make_parts(tmp_path, 2), "k", [],
+                          out, client, sleep=lambda s: None)
+        assert len(calls) == 3
+        assert json.loads((out / "summary.json").read_text())["fallback"] is True
+
+
+def test_non_elevenlabs_contenders_keep_their_retries(tmp_path):
+    client, calls = counting_client([(503, {"err": "busy"}), (200, {"text": "hi"})])
+    run_contender(CONTENDERS["whisper-1"], make_parts(tmp_path, 1), "k", [], tmp_path / "out", client,
+                  parts_mode="chunks", sleep=lambda s: None)
+    assert len(calls) == 2

@@ -18,6 +18,9 @@ OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 OPENROUTER_RESPONSES_URL = "https://openrouter.ai/api/v1/responses"
 ELEVENLABS_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 TIMEOUT = httpx.Timeout(1500.0, connect=30.0)
+# Native ElevenLabs: a 2-hour file is processed before the answer comes back, so the read timeout must outlast it.
+# #ASSUME: one hour is longer than the vendor takes for 2 h of audio. #VERIFY: wall time in run.log after the full run.
+ELEVENLABS_TIMEOUT = httpx.Timeout(3600.0, connect=30.0)
 RETRYABLE = {429, 500, 502, 503}
 
 GEMINI_PROMPT = """You are producing an accessible, verbatim transcript of a public meeting recording.
@@ -209,6 +212,7 @@ def call_elevenlabs(client: httpx.Client, key: str, c: Contender, part: Part, hi
             headers={"xi-api-key": key},
             data=elevenlabs_form(c, hints),
             files={"file": (part.path.name, fh, "audio/mpeg")},
+            timeout=ELEVENLABS_TIMEOUT,
         )
     LAST_RESPONSE_INFO[c.id] = {
         "status": response.status_code,

@@ -125,6 +125,25 @@ def _reported_cost(raws: list[JSON]) -> float | None:
     return round(sum(costs), 4) if costs else None
 
 
+def _record_single_attempt_failure(c: Contender, part: Part, exc: Exception, key: str, raw_dir: Path,
+                                   log_path: Path, seconds: float) -> None:
+    """Keep the error body (key redacted) and the response headers of a failed single-attempt call.
+
+    The headers may show whether the failed call was billed. Nothing is written under the part-NNN names,
+    so a failure can never be read back as a result.
+    """
+    info = LAST_RESPONSE_INFO.pop(c.id, None)
+    reason: int | str = exc.status_code if isinstance(exc, ApiError) else type(exc).__name__
+    failure: JSON = {"contender": c.id, "part": part.index, "reason": reason, "seconds": round(seconds, 2)}
+    if isinstance(exc, ApiError):
+        failure["status"] = exc.status_code
+        failure["body"] = exc.body.replace(key, "[REDACTED]") if key else exc.body
+    if info is not None:
+        failure["response"] = info
+    _write_atomic(raw_dir / "failure.json", json.dumps(failure))
+    _log(log_path, {"event": "failed", **{k: v for k, v in failure.items() if k != "body"}})
+
+
 def run_contender(
     c: Contender,
     parts: list[Part],
@@ -156,7 +175,14 @@ def run_contender(
             raws.append(cached)
             continue
         t0 = time.monotonic()
-        raw = with_retries(lambda p=part: caller(client, key, c, p, hints), sleep=sleep)
+        if c.single_attempt:  # one paid request, never repeated: fail, keep what the vendor said, and stop
+            try:
+                raw = caller(client, key, c, part, hints)
+            except Exception as exc:
+                _record_single_attempt_failure(c, part, exc, key, raw_dir, log_path, time.monotonic() - t0)
+                raise
+        else:
+            raw = with_retries(lambda p=part: caller(client, key, c, p, hints), sleep=sleep)
         # The sidecar is written last, so a crash between the two leaves a raw file that reads as a miss.
         meta_path.unlink(missing_ok=True)
         _write_atomic(raw_path, json.dumps(raw))
@@ -196,7 +222,13 @@ def run_with_fallback(
     force: bool = False,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[JSON]:
-    """Whole-file contenders retry as chunks when the vendor times out (HTTP 504 or read timeout)."""
+    """Whole-file contenders retry as chunks when the vendor times out (HTTP 504 or read timeout).
+
+    A single-attempt contender (native ElevenLabs) never does: a failure is raised after one request.
+    """
+    if c.single_attempt:
+        return run_contender(c, primary_parts, key, hints, out_dir, client,
+                             parts_mode="whole" if c.mode == "whole" else "chunks", force=force, sleep=sleep)
     if c.mode == "whole" and chunk_parts is not None:
         # A previous run already fell back: do not repeat the failed whole-file call (force opts back in).
         if force or not _previous_run_fell_back(out_dir):
