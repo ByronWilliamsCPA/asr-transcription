@@ -137,7 +137,7 @@ def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float =
     return [Section(f"s{i}", title, group) for i, (title, group) in enumerate(headings)]
 
 
-# Contrast on the #ffffff background, computed in Task 10 and enforced by tests/test_render.py:
+# Contrast on the #ffffff background, computed during the study and enforced by tests/test_render.py:
 # #1a1a1a 17.40:1, #3d3d3d 10.86:1, #0b4f9c 8.04:1, #767676 4.54:1 (all above 4.5:1 text, 3:1 non-text).
 TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
