@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from asr_pilot.audio import (
+from asr_transcription.audio import (
     Part,
     load_parts,
     parse_silencedetect,

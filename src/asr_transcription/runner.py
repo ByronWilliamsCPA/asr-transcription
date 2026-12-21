@@ -89,13 +89,13 @@ def load_verified_raws(
         except (OSError, ValueError) as exc:
             raise StaleRawError(
                 f"{stem}: sidecar is missing or unreadable ({type(exc).__name__}); "
-                f"re-run `asr-pilot run {c.id}` before building"
+                f"re-run `asr-transcription run {c.id}` before building"
             ) from None
         if actual != expected:
             differs = sorted(k for k in expected if not isinstance(actual, dict) or actual.get(k) != expected[k])
             raise StaleRawError(
                 f"{stem}: raw file was not written for {parts_mode} part {part.index} of the current prep "
-                f"(sidecar differs in: {', '.join(differs)}); re-run `asr-pilot run {c.id}` before building"
+                f"(sidecar differs in: {', '.join(differs)}); re-run `asr-transcription run {c.id}` before building"
             )
         raws.append(json.loads((raw_dir / f"{stem}.json").read_text()))
     return raws

@@ -2,8 +2,8 @@ import html as htmllib
 import re
 from html.parser import HTMLParser
 
-from asr_pilot.render import MAX_TURN_SECONDS, build_sections, fmt_clock, merge_turns, render_page
-from asr_pilot.schema import Segment, Transcript
+from asr_transcription.render import MAX_TURN_SECONDS, build_sections, fmt_clock, merge_turns, render_page
+from asr_transcription.schema import Segment, Transcript
 
 
 class Probe(HTMLParser):
@@ -258,7 +258,7 @@ def test_fmt_clock_edge_cases():
 
 
 def test_page_shows_the_no_timestamps_note_and_stamps_each_block_at_part_start():
-    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+    from asr_transcription.normalize import NO_TIMESTAMPS_NOTE
 
     t = Transcript("gpt-transcribe", [Segment(600.0, 1200.0, None, "Second chunk.")], notes=[NO_TIMESTAMPS_NOTE])
     html = render_page(t, "GPT Transcribe", [], "2026-12-17")
@@ -365,7 +365,7 @@ def test_untimed_part_before_and_after_agenda_boundary_orders_by_content_start()
 
 
 def test_end_boundary_is_taken_from_timed_segments_only(monkeypatch):
-    import asr_pilot.render as render
+    import asr_transcription.render as render
 
     seen: list[float] = []
     real = render.section_starts

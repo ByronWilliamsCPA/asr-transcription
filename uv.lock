@@ -16,7 +16,7 @@ wheels = [
 ]
 
 [[package]]
-name = "asr-pilot"
+name = "asr-transcription"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

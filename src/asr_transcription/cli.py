@@ -348,7 +348,7 @@ def cmd_crosscheck(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="asr-pilot")
+    parser = argparse.ArgumentParser(prog="asr-transcription")
     parser.add_argument("--root", default=".", help="project root (default: current directory)")
     parser.add_argument("--debug", action="store_true",
                         help="print a key-redacted traceback for each failed contender")

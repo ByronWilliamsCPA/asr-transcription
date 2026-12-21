@@ -8,12 +8,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from asr_pilot import cli
-from asr_pilot.audio import Part
-from asr_pilot.cli import main
-from asr_pilot.config import load_hints
-from asr_pilot.contenders import CONTENDERS
-from asr_pilot.runner import StaleRawError, _load_cached, _meta_for, load_verified_raws, run_contender
+from asr_transcription import cli
+from asr_transcription.audio import Part
+from asr_transcription.cli import main
+from asr_transcription.config import load_hints
+from asr_transcription.contenders import CONTENDERS
+from asr_transcription.runner import StaleRawError, _load_cached, _meta_for, load_verified_raws, run_contender
 from test_cli import FAKE_KEY, _make_audio, _mock_client
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -242,6 +242,6 @@ def test_build_refuses_a_book_run_after_the_shipped_list_is_edited(tmp_path, mon
 
 def test_every_contender_has_a_normalize_parser():
     """build must be able to normalize a result for every registered contender, the book variant included."""
-    from asr_pilot.normalize import PARSERS
+    from asr_transcription.normalize import PARSERS
 
     assert set(PARSERS) == set(CONTENDERS)

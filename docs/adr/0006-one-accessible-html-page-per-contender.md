@@ -15,10 +15,10 @@ the accessibility criteria they are meant to help satisfy.
 
 - Render each contender's normalized transcript to one self-contained HTML page,
   `results/<run>/transcript.html`, with one shared template and one shared set of
-  merging and sectioning rules (`src/asr_pilot/render.py`). The page makes no
+  merging and sectioning rules (`src/asr_transcription/render.py`). The page makes no
   network requests and needs no JavaScript.
 - Accessibility properties the page must have, each tied to a WCAG 2.1 criterion
-  and checked by `asr-pilot audit` (axe-core with the `wcag2a`, `wcag2aa`,
+  and checked by `asr-transcription audit` (axe-core with the `wcag2a`, `wcag2aa`,
   `wcag21a` and `wcag21aa` tags, plus Lighthouse) or by tests:
   - `lang="en"` on the page (3.1.1) and a `<title>` that names the contender (2.4.2);
   - exactly one `<h1>`, and an `<h2>` per agenda section, in order (1.3.1, 2.4.6);
@@ -34,7 +34,7 @@ the accessibility criteria they are meant to help satisfy.
     and has not been reviewed by a person.
 - All transcript text goes through template autoescaping, because transcripts are
   untrusted data.
-- A second page type, the blinded review page (`src/asr_pilot/review.py`), collects a
+- A second page type, the blinded review page (`src/asr_transcription/review.py`), collects a
   person's judgment on the passages that differ between two runs. It shows two
   versions as A and B in a seeded, balanced order that is recorded only in a separate
   key file, never shows speaker labels or agenda titles (both can give a run away),

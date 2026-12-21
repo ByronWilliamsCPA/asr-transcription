@@ -1,6 +1,6 @@
 import pytest
 
-from asr_pilot.env import MissingKeyError, load_keys, parse_env_file, redact, require_keys
+from asr_transcription.env import MissingKeyError, load_keys, parse_env_file, redact, require_keys
 
 
 def write_env(tmp_path, text):
@@ -93,7 +93,7 @@ def test_redact_covers_repr_escaped_form_with_inner_quote_and_backslash():
 
 
 def test_load_keys_for_redaction_falls_back_to_env_keys_when_file_is_unreadable(tmp_path):
-    from asr_pilot.env import load_keys_for_redaction
+    from asr_transcription.env import load_keys_for_redaction
 
     bad = tmp_path / "bad.env"
     bad.write_bytes(b"DEEPGRAM_API_KEY=\xff\xfe\n")
@@ -102,7 +102,7 @@ def test_load_keys_for_redaction_falls_back_to_env_keys_when_file_is_unreadable(
 
 
 def test_load_keys_for_redaction_falls_back_on_oserror(tmp_path, monkeypatch):
-    from asr_pilot import env as env_mod
+    from asr_transcription import env as env_mod
 
     def boom(path):
         raise PermissionError(13, "denied")
@@ -114,7 +114,7 @@ def test_load_keys_for_redaction_falls_back_on_oserror(tmp_path, monkeypatch):
 
 
 def test_elevenlabs_key_is_a_known_name_read_from_file_and_environment(tmp_path):
-    from asr_pilot.env import KEY_NAMES
+    from asr_transcription.env import KEY_NAMES
 
     assert "ELEVENLABS_API_KEY" in KEY_NAMES
     path = write_env(tmp_path, "OTHER=nope\nELEVENLABS_API_KEY=xi-file\n")

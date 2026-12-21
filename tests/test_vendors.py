@@ -4,9 +4,9 @@ import json
 import httpx
 import pytest
 
-from asr_pilot.audio import Part
-from asr_pilot.contenders import CONTENDERS
-from asr_pilot.vendors import (
+from asr_transcription.audio import Part
+from asr_transcription.contenders import CONTENDERS
+from asr_transcription.vendors import (
     ApiError,
     call_deepgram,
     call_elevenlabs,
@@ -219,8 +219,8 @@ def test_normal_success_bodies_are_unchanged(part):
     lambda text: httpx.Response(502, text=text),
 ], ids=["non-json", "non-object-json", "http-error"])
 def test_error_bodies_keep_a_key_that_straddles_the_old_cut_whole_for_redaction(make_response):
-    from asr_pilot.env import redact
-    from asr_pilot.vendors import _check
+    from asr_transcription.env import redact
+    from asr_transcription.vendors import _check
 
     key = "sk-test-FAKEKEY-0123456789"
     text = "x" * 190 + key + "y" * 100  # the key spans offsets 190-216, across the old 200 and 400 char cuts
@@ -234,7 +234,7 @@ def test_error_bodies_keep_a_key_that_straddles_the_old_cut_whole_for_redaction(
 
 
 def test_error_body_is_capped_at_4_kb():
-    from asr_pilot.vendors import _check
+    from asr_transcription.vendors import _check
 
     with pytest.raises(ApiError) as caught:
         _check(httpx.Response(200, text="z" * 50_000))

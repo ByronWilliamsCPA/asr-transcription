@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from asr_pilot.audio import Part
-from asr_pilot.contenders import CONTENDERS
-from asr_pilot.normalize import (
+from asr_transcription.audio import Part
+from asr_transcription.contenders import CONTENDERS
+from asr_transcription.normalize import (
     ELEVENLABS_NO_WORDS_NOTE,
     SPEECH_GAP_EPSILON,
     SPEECH_GAP_BREAK_SECONDS,
@@ -23,7 +23,7 @@ from asr_pilot.normalize import (
     normalize,
     speaker_label,
 )
-from asr_pilot.schema import Segment
+from asr_transcription.schema import Segment
 
 
 def part(index=0, start=0.0, end=600.0):
@@ -340,7 +340,7 @@ def test_gemini_text_empty_reply_without_notes_list_returns_empty():
 
 
 def test_normalize_gpt_transcribe_notes_that_the_vendor_returned_no_timestamps():
-    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+    from asr_transcription.normalize import NO_TIMESTAMPS_NOTE
 
     c = CONTENDERS["gpt-transcribe"]
     raws = [(part(0, 0.0, 600.0), {"text": "First chunk.", "languages": ["en"], "usage": {}}),
@@ -366,14 +366,14 @@ def test_normalize_empty_gpt_transcribe_body_adds_no_note():
 
 
 def test_normalize_whisper_without_segments_also_notes_missing_timestamps():
-    from asr_pilot.normalize import NO_TIMESTAMPS_NOTE
+    from asr_transcription.normalize import NO_TIMESTAMPS_NOTE
 
     t = normalize(CONTENDERS["whisper-1"], [(part(), {"text": "Only text."})])
     assert t.notes == [NO_TIMESTAMPS_NOTE]
 
 
 def test_whisper_segments_are_timed_and_untimed_fallback_blocks_are_not():
-    from asr_pilot.normalize import from_openai_verbose
+    from asr_transcription.normalize import from_openai_verbose
 
     timed = from_openai_verbose({"segments": [{"start": 1.0, "end": 2.0, "text": "Hi."}]}, part())
     assert [s.timed for s in timed] == [True]

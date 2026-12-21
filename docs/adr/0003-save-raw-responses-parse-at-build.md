@@ -13,7 +13,7 @@ vendor call, every parser fix would risk a second paid request.
 
 ## Decision
 
-- The run step (`asr-pilot run`) only calls the vendor and saves what came back,
+- The run step (`asr-transcription run`) only calls the vendor and saves what came back,
   unparsed. For each part of the audio it writes `raw/part-NNN.json` (the response)
   and `raw/part-NNN.meta.json` (a sidecar). The sidecar records the contender, the
   part's time range and file name, and the parts mode (whole file or chunks). A
@@ -21,7 +21,7 @@ vendor call, every parser fix would risk a second paid request.
   ElevenLabs records the names of the request fields it sent (never their values).
 - The sidecar is written last, so a crash between the two writes leaves a raw file
   that reads as a cache miss, not as a result.
-- The build step (`asr-pilot build`) reads the raw files, checks each against its
+- The build step (`asr-transcription build`) reads the raw files, checks each against its
   sidecar, parses them into a normalized transcript and renders the page. It makes no
   network call and costs nothing, so it can be repeated after any parser change.
 - A raw file whose sidecar is missing or differs from what the current preparation
