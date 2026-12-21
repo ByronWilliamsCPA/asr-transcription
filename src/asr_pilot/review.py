@@ -1039,8 +1039,8 @@ def limits_text(key: JSON, diff: JSON | None, terms: list[str] | None) -> str:
         "normalized.json, raw/, summary.json and the folder names) name the runs and both wordings. For a "
         "blinded review, copy review.html alone into an empty folder and keep review-key.json out of the "
         "reviewer's reach.",
-        "- Repository notes, such as docs/superpowers/notes/bookterms-comparison.md, list both runs' wording at "
-        "these timestamps, with earlier judgments.",
+        "- Earlier judgments of these passages, with both runs' wording at these timestamps, are recorded in the "
+        "repository history.",
     ]
     if counts is None:
         lines += [f"- Counts of which run holds a listed term, and of empty marked points: not computed "

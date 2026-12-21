@@ -3,8 +3,8 @@
 # 240 estimated tokens) plus 18 standing terms mined from the prior 12 months of OIC board books (8 meetings,
 # 2025-10-22 to 2026-09-02). Total: 69 terms, 291 estimated tokens.
 # The first 51 are ranked by likely-spoken frequency times difficulty; the 18 standing terms follow, highest priority first.
-# Standing-term evidence and rationale: docs/superpowers/notes/standing-terms.md
-# Limits: at most 100 terms, at most 500 tokens in total (see docs/superpowers/notes/bookterms-inventory.md).
+# Standing-term evidence and rationale: recorded in the repository history, not in the current tree.
+# Limits: at most 100 terms, at most 500 tokens in total (Deepgram nova-3 limits; tokens are estimated at ceil(letters / 3) per word, at least 1).
 HFRI
 Alline Akintore
 Pia Wilson-Body

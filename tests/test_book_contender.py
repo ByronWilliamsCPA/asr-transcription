@@ -64,7 +64,7 @@ def test_load_hints_limit_overrides_the_default_cap(tmp_path):
 # ---- the shipped list ----------------------------------------------------------------
 
 def _tokens(term: str) -> int:
-    """The pessimistic estimate used in docs/superpowers/notes/bookterms-inventory.md."""
+    """The pessimistic token estimate noted in config/keyterms_book.txt: ceil(letters / 3) per word, at least 1."""
     return sum(max(1, math.ceil(len(w) / 3)) for w in term.split())
 
 

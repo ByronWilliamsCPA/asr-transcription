@@ -1132,7 +1132,7 @@ def test_the_organiser_limits_are_computed_from_the_data_not_written_in():
 def test_the_organiser_limits_cover_every_residual_path_and_say_it_is_not_an_accuracy_rate():
     text = limits_text(_limits_key(), make_diff(BASE, BOOK), ["Tim Kane", "SAIF", "Raneen"])
     for needed in ("review-key.json", "diff-vs-baseline.json", "transcript.html", "normalized.json",
-                   "docs/superpowers/notes/bookterms-comparison.md", "copy review.html", "empty folder",
+                   "recorded in the repository history", "copy review.html", "empty folder",
                    "agenda item", "spelling", "balanced", "browser", "not an accuracy rate",
                    "bound what a blinded result can show", "no word at the marked point"):
         assert needed in text, needed
@@ -1170,7 +1170,7 @@ def test_review_page_tells_the_organiser_to_copy_the_page_alone_and_prints_the_l
     assert "copy review.html" in head and "empty folder" in head and "review-key.json" in head
     assert "reviewer" in head and "out of the reviewer's reach" in head
     assert "copy review.html" in out and "empty folder" in out and "review-key.json" in out
-    assert "reviewer" in out and "bookterms-comparison.md" in out and "not an accuracy rate" in out
+    assert "reviewer" in out and "recorded in the repository history" in out and "not an accuracy rate" in out
     assert "2 of 2 passages" in out and "69-term" in out
 
 

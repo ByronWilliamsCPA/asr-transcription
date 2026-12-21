@@ -57,10 +57,10 @@ def _check(response: httpx.Response) -> JSON:
     if not isinstance(body, dict):
         raise ApiError(response.status_code, f"response body is not a JSON object: {response.text[:BODY_CAP]}")
     # A failed generation can arrive as HTTP 200 with a top-level "error" object or a Responses API
-    # "status" of failed/incomplete. Real OpenAI and Deepgram success bodies carry neither (Task 8
-    # smoke run). #ASSUME: OpenRouter success bodies carry neither either.
-    # #VERIFY: re-check once the OpenRouter contenders can run (blocked on account credit, see
-    # docs/superpowers/notes/smoke-findings.md).
+    # "status" of failed/incomplete. Real OpenAI and Deepgram success bodies carry neither (live smoke run).
+    # OpenRouter calls were first refused with HTTP 402 (account balance) until credit was added; after that
+    # both OpenRouter contenders completed the full run through this check (REPORT.md), so their success
+    # bodies carry neither either.
     if isinstance(body.get("error"), dict) or body.get("status") in {"failed", "incomplete"}:
         raise ApiError(response.status_code, f"error-shaped response body: {response.text[:BODY_CAP]}")
     return body
@@ -129,8 +129,9 @@ def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part
     # The OpenRouter API reference (checked 2026-12-17) confirms these JSON field names:
     # input_audio{data,format}, diarize (needs verbose_json), keyterms, timestamp_granularities.
     # There is no "diarization" field in the reference schema.
-    # #ASSUME: a live request with these fields is accepted. #VERIFY: not run yet, every OpenRouter
-    # call returned HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
+    # Every OpenRouter call was first refused with HTTP 402 (account balance negative) before any request
+    # was processed, so it said nothing about these fields. After credit was added a live request with them
+    # was accepted and the ElevenLabs Scribe v2 contender ran on the full recording (REPORT.md).
     body: JSON = {
         "model": c.model,
         "language": "en",
@@ -147,8 +148,9 @@ def call_openrouter_stt(client: httpx.Client, key: str, c: Contender, part: Part
 
 def call_openrouter_responses(client: httpx.Client, key: str, c: Contender, part: Part, hints: list[str]) -> JSON:
     # The OpenRouter audio docs (checked 2026-12-17) show type "input_audio" with input_audio{data,format}
-    # for the Responses API, "mp3" for MP3. #ASSUME: Gemini accepts it with an input_text item.
-    # #VERIFY: not run yet, HTTP 402 (account balance); see docs/superpowers/notes/smoke-findings.md.
+    # for the Responses API, "mp3" for MP3. The first calls were refused with HTTP 402 (account balance),
+    # which said nothing about the request shape; after credit was added Gemini accepted this request with
+    # an input_text item and ran on the full recording (REPORT.md).
     prompt = GEMINI_PROMPT.replace("{HINTS}", ", ".join(hints) if hints else "none")
     body = {
         "model": c.model,

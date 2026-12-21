@@ -427,8 +427,9 @@ def extract_response_text(raw: JSON) -> str:
     Raises ValueError (naming the status or error message, never a key or header)
     when the reply is an error body, is not completed, or has no output.
     """
-    # #ASSUME: reply shape output[].content[] with type "output_text". #VERIFY: not run yet, HTTP 402
-    # (account balance); see docs/superpowers/notes/smoke-findings.md.
+    # Reply shape output[].content[] with type "output_text", as the OpenRouter docs describe it. Before the
+    # account had credit every OpenRouter call was refused with HTTP 402 (account balance); once credit was
+    # added the Gemini contender ran on the full recording and parsed through this function (REPORT.md).
     error = raw.get("error")
     if error:
         message = error.get("message") if isinstance(error, dict) else error
