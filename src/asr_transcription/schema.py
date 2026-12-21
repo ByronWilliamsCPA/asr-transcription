@@ -11,6 +11,8 @@ JSON = dict[str, Any]
 
 @dataclass(frozen=True)
 class Segment:
+    """One stretch of a transcript: its time span, speaker and text."""
+
     start: float
     end: float
     speaker: str | None
@@ -24,11 +26,18 @@ class Segment:
 
 @dataclass
 class Transcript:
+    """The normalized transcript of one contender: its segments and any notes about the run."""
+
     contender_id: str
     segments: list[Segment]
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> JSON:
+        """Convert to plain dicts and lists, dropping each segment's confidence when it is None.
+
+        Returns:
+            JSON: The transcript as a JSON-ready dict.
+        """
         data = asdict(self)
         for segment in data["segments"]:
             if segment["confidence"] is None:
@@ -37,6 +46,14 @@ class Transcript:
 
     @classmethod
     def from_dict(cls, data: JSON) -> Transcript:
+        """Rebuild a transcript from the dict that `to_dict` produces.
+
+        Args:
+            data (JSON): A dict with `contender_id`, `segments` and, optionally, `notes`.
+
+        Returns:
+            Transcript: The rebuilt transcript.
+        """
         return cls(
             data["contender_id"],
             [Segment(**s) for s in data["segments"]],

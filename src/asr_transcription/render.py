@@ -3,25 +3,38 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from jinja2 import Environment
 
 from .config import MEETING_TITLE
-from .schema import JSON, Segment, Transcript
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from .schema import JSON, Segment, Transcript
 
 MAX_TURN_SECONDS = 120.0
 
 
 def fmt_clock(seconds: float) -> str:
+    """Format a time as hh:mm:ss, dropping the fraction of a second.
+
+    Args:
+        seconds (float): The time in seconds.
+
+    Returns:
+        str: The clock text, for example "01:02:03".
+    """
     total = int(seconds)
     return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
 
 
 @dataclass(frozen=True)
 class Turn:
+    """One block of the page: a run of same-speaker speech, or a single sound cue."""
+
     start: float
     end: float
     speaker: str | None
@@ -31,16 +44,28 @@ class Turn:
 
     @property
     def clock(self) -> str:
+        """The start time as hh:mm:ss.
+
+        Returns:
+            str: The clock text.
+        """
         return fmt_clock(self.start)
 
     @property
     def iso(self) -> str:
+        """The start time as an ISO 8601 duration for the `datetime` attribute of a time element.
+
+        Returns:
+            str: The duration, for example "PT1H2M3S".
+        """
         total = int(self.start)
         return f"PT{total // 3600}H{total % 3600 // 60}M{total % 60}S"
 
 
 @dataclass(frozen=True)
 class Section:
+    """A headed group of turns on the page."""
+
     id: str
     title: str
     turns: list[Turn]
@@ -49,9 +74,21 @@ class Section:
 def section_starts(
     last_start: float, agenda: list[JSON], block_seconds: float = 600.0
 ) -> tuple[list[float], list[str]]:
-    """Section start times and titles, sorted by start; shared by merging and bucketing."""
+    """Section start times and titles, sorted by start; shared by merging and bucketing.
+
+    Args:
+        last_start (float): The latest timed start; sets how many time blocks there are without an agenda.
+        agenda (list[JSON]): Agenda entries with `start` and `title`; empty for fixed time blocks.
+        block_seconds (float): The length of each time block when there is no agenda.
+
+    Returns:
+        tuple[list[float], list[str]]: The section start times and the matching titles. With an agenda
+            that starts after 0, an "Opening" section at 0 is added.
+    """
     if agenda:
-        items = sorted(((float(a["start"]), a["title"]) for a in agenda), key=lambda item: item[0])
+        items = sorted(
+            ((float(a["start"]), a["title"]) for a in agenda), key=lambda item: item[0]
+        )
         starts = [start for start, _ in items]
         titles = [title for _, title in items]
         if starts[0] > 0:
@@ -70,29 +107,65 @@ def merge_turns(
     boundaries: Sequence[float] = (),
     max_turn_seconds: float = MAX_TURN_SECONDS,
 ) -> list[Turn]:
-    """Join same-speaker speech segments, never across a boundary or beyond max_turn_seconds."""
+    """Join same-speaker speech segments, never across a boundary or beyond max_turn_seconds.
+
+    Segments are taken in start order. Only timed speech segments with a known speaker, the same speaker
+    as the turn before, and a gap of at most `max_gap` are joined.
+
+    Args:
+        segments (list[Segment]): The transcript's segments.
+        max_gap (float): The longest silence, in seconds, that still joins two segments.
+        boundaries (Sequence[float]): Times that a turn may not span, such as section starts.
+        max_turn_seconds (float): The longest a joined turn may run from its first start.
+
+    Returns:
+        list[Turn]: The turns in start order.
+    """
     cuts = sorted(boundaries)
     turns: list[Turn] = []
     for seg in sorted(segments, key=lambda s: s.start):
         prev = turns[-1] if turns else None
-        if (prev and seg.kind == "speech" and prev.kind == "speech"
-                and seg.timed and prev.timed
-                and seg.speaker is not None and seg.speaker == prev.speaker
-                and seg.start - prev.end <= max_gap
-                and bisect_right(cuts, seg.start) == bisect_right(cuts, prev.start)
-                and max(prev.end, seg.end) - prev.start <= max_turn_seconds):
-            turns[-1] = Turn(prev.start, max(prev.end, seg.end), prev.speaker, prev.text + " " + seg.text, "speech")
+        if (
+            prev
+            and seg.kind == "speech"
+            and prev.kind == "speech"
+            and seg.timed
+            and prev.timed
+            and seg.speaker is not None
+            and seg.speaker == prev.speaker
+            and seg.start - prev.end <= max_gap
+            and bisect_right(cuts, seg.start) == bisect_right(cuts, prev.start)
+            and max(prev.end, seg.end) - prev.start <= max_turn_seconds
+        ):
+            turns[-1] = Turn(
+                prev.start,
+                max(prev.end, seg.end),
+                prev.speaker,
+                prev.text + " " + seg.text,
+                "speech",
+            )
         else:
-            turns.append(Turn(seg.start, seg.end, seg.speaker, seg.text, seg.kind, seg.timed))
+            turns.append(
+                Turn(seg.start, seg.end, seg.speaker, seg.text, seg.kind, seg.timed)
+            )
     return turns
 
 
 def timed_last_start(turns_or_segments: Sequence[Turn] | Sequence[Segment]) -> float:
-    """Latest start among timed items; untimed blocks carry only a part start and never set the end boundary."""
+    """Latest start among timed items; untimed blocks carry only a part start and never set the end boundary.
+
+    Args:
+        turns_or_segments (Sequence[Turn] | Sequence[Segment]): The items to look at.
+
+    Returns:
+        float: The latest start of a timed item, or 0.0 when there is none.
+    """
     return max((item.start for item in turns_or_segments if item.timed), default=0.0)
 
 
-def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float = 600.0) -> list[Section]:
+def build_sections(
+    turns: list[Turn], agenda: list[JSON], block_seconds: float = 600.0
+) -> list[Section]:
     """Sections in chronological order of content start.
 
     Timed turns get agenda (or time-block) headings. An untimed turn carries only its part start, so
@@ -100,8 +173,18 @@ def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float =
     "Part starting at hh:mm:ss" heading and no agenda title. An untimed part splits the timed turns
     around it into separate runs, each bucketed by agenda as usual; an agenda heading that reappears
     after an untimed part reads "<title> (continued)".
+
+    Args:
+        turns (list[Turn]): The page's turns.
+        agenda (list[JSON]): Agenda entries with `start` and `title`; empty for fixed time blocks.
+        block_seconds (float): The length of each time block when there is no agenda.
+
+    Returns:
+        list[Section]: The sections, with ids s0, s1 and so on.
     """
-    ordered = sorted(turns, key=lambda t: (t.start, not t.timed))  # stable; timed first at an equal start
+    ordered = sorted(
+        turns, key=lambda t: (t.start, not t.timed)
+    )  # stable; timed first at an equal start
     starts, titles = section_starts(timed_last_start(turns), agenda, block_seconds)
     headings: list[tuple[str, list[Turn]]] = []
     seen_buckets: set[int] = set()
@@ -109,9 +192,12 @@ def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float =
     part: list[Turn] = []
 
     def flush_run() -> None:
+        """Bucket the pending timed turns by section and add one heading per bucket; then clear them."""
         buckets: dict[int, list[Turn]] = {}
         for turn in run:
-            buckets.setdefault(max(0, bisect_right(starts, turn.start) - 1), []).append(turn)
+            buckets.setdefault(max(0, bisect_right(starts, turn.start) - 1), []).append(
+                turn
+            )
         for index in sorted(buckets):
             title = titles[index] + (" (continued)" if index in seen_buckets else "")
             seen_buckets.add(index)
@@ -119,8 +205,11 @@ def build_sections(turns: list[Turn], agenda: list[JSON], block_seconds: float =
         run.clear()
 
     def flush_part() -> None:
+        """Add the pending untimed turns under one "Part starting at" heading; then clear them."""
         if part:
-            headings.append((f"Part starting at {fmt_clock(part[0].start)}", list(part)))
+            headings.append(
+                (f"Part starting at {fmt_clock(part[0].start)}", list(part))
+            )
             part.clear()
 
     for turn in ordered:
@@ -190,7 +279,20 @@ _ENV = Environment(autoescape=True)
 _TEMPLATE = _ENV.from_string(TEMPLATE)
 
 
-def render_page(transcript: Transcript, label: str, agenda: list[JSON], generated_on: str) -> str:
+def render_page(
+    transcript: Transcript, label: str, agenda: list[JSON], generated_on: str
+) -> str:
+    """Render a transcript as the accessible HTML page.
+
+    Args:
+        transcript (Transcript): The transcript to show.
+        label (str): The contender's display name, shown in the title and the draft notice.
+        agenda (list[JSON]): Agenda entries with `start` and `title`; empty for fixed time blocks.
+        generated_on (str): The date text shown in the draft notice.
+
+    Returns:
+        str: The HTML document.
+    """
     starts, _ = section_starts(timed_last_start(transcript.segments), agenda)
     turns = merge_turns(transcript.segments, boundaries=starts)
     sections = build_sections(turns, agenda)

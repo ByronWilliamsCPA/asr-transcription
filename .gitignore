@@ -16,3 +16,8 @@ sources/
 
 # Generated compliance audit reports
 docs/compliance-reports/
+
+# Coverage output
+.coverage
+coverage.xml
+htmlcov/
