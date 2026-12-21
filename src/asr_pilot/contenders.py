@@ -34,6 +34,16 @@ class Contender:
     # ElevenLabs native only: False leaves the `tag_audio_events` field out of the request, so the vendor default applies.
     tag_audio_events: bool = True
 
+    @property
+    def single_attempt(self) -> bool:
+        """True when a call may already be billed once the request is sent, so it is never retried or chunked.
+
+        #CRITICAL: the native ElevenLabs call is one paid whole-file request whose speaker labels only
+        mean something over the whole file; a retry would bill it twice and chunking would restart the labels.
+        #VERIFY: tests/test_runner.py::test_native_elevenlabs_failure_makes_one_attempt_and_never_chunks.
+        """
+        return self.api == "elevenlabs_stt"
+
 
 _ALL = [
     Contender("whisper-1", "OpenAI whisper-1", "openai", "openai_transcriptions", "whisper-1", "chunks", 0.006),

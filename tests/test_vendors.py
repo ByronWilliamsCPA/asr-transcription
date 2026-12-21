@@ -321,3 +321,16 @@ def test_elevenlabs_field_names_follow_what_is_actually_sent():
     defaults = elevenlabs_field_names(CONTENDERS["elevenlabs-scribe-v3-native-defaults"])
     assert "tag_audio_events" not in defaults
     assert defaults == [n for n in sent if n != "tag_audio_events"]
+
+
+def test_native_elevenlabs_read_timeout_covers_a_two_hour_file(part):
+    seen = {}
+
+    def handler(request):
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"text": "x", "words": []})
+
+    # The client default is the short vendors.TIMEOUT; the native call must override its read timeout.
+    call_elevenlabs(client_for(handler), "xi-test", CONTENDERS["elevenlabs-scribe-v3-native"], part, [])
+    assert seen["timeout"]["read"] >= 3600
+    assert seen["timeout"]["connect"] <= 60
