@@ -1,0 +1,19 @@
+# Extra names for the two-transcript cross-check (asr-pilot crosscheck). They are added to config/keyterms.txt and
+# config/keyterms_book.txt; none of these were sent to a vendor. Source: the printed agenda, council list, the
+# 2026-09-02 minutes and the consultant lines of the public board book. Names of virtual attendees are left out.
+# "## name" starts a group; the analysis reports the group next to each term.
+## people
+Kennedy
+Patterson
+Howard
+Miller
+Kane
+Malone
+Naughton
+George Naughton
+Emkin
+Allan Emkin
+Richard Parker
+Lobell
+## organisations
+Meketa

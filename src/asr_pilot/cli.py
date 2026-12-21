@@ -1,4 +1,4 @@
-"""Command line entry point: prep, run, build, audit, report, review-page, review-tally, shape."""
+"""Command line entry point: prep, run, build, audit, report, review-page, review-tally, shape, crosscheck."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from . import crosscheck as cc
 from .audio import load_parts, prepare
 from .audit import RESULT_FILES, run_audit
 from .config import load_agenda, load_hints, load_terms
@@ -281,6 +282,61 @@ def cmd_shape(args) -> int:
     return 0
 
 
+def cmd_crosscheck(args) -> int:
+    """Offline: align the native ElevenLabs run with each Deepgram run and size two-model review policies."""
+    root = Path(args.root)
+    dg_runs = [r for r in args.dg_runs.split(",") if r]
+    try:
+        el_words = cc.load_run_words(root, args.el)
+        dg_words = {run: cc.load_run_words(root, run) for run in dg_runs}
+        third_words = None if args.no_openrouter else cc.load_run_words(root, args.openrouter)
+    except FileNotFoundError as e:
+        print(f"crosscheck: {e}", file=sys.stderr)
+        return 1
+    out = root / "results" / "analysis" / "crosscheck" if args.out is None else Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    config = root / "config"
+    term_files = [config / "keyterms.txt", config / "keyterms_book.txt", config / "crosscheck_terms.txt"]
+    groups = cc.load_term_groups(term_files)
+    sent = {"default": {t.lower() for t in cc.load_term_groups([term_files[0]])},
+            "book": {t.lower() for t in cc.load_term_groups([term_files[1]])}}
+    # What each run was sent: every run but the book variant used the default list (verified in code and meta).
+    sent_by_run = {run: sent["book"] if run.endswith("-book") else sent["default"] for run in [*dg_runs, args.el]}
+    stats_a, third = cc.NormStats(), None
+    a_tokens = cc.normalize_words(el_words, stats_a)
+    if third_words is not None:
+        third = cc.normalize_words(third_words)
+    result: cc.Row = {"duration": args.duration, "primary": dg_runs[0], "el": args.el,
+                                  "terms": len(groups), "variants": {}}
+    if not args.no_self_check:
+        checks = {args.el: el_words, **dg_words}
+        if third_words is not None:
+            checks[args.openrouter] = third_words
+        result["self_check"] = cc.self_check(checks)
+    vocab = cc.name_vocab(groups)
+    index_a = cc.TokenIndex(a_tokens)
+    samples: cc.Row = {}
+    for run, words in dg_words.items():
+        stats_b = cc.NormStats()
+        b_tokens = cc.normalize_words(words, stats_b)
+        positions = cc.align(a_tokens, b_tokens)
+        sent_run = {args.el: sent_by_run[args.el], run: sent_by_run[run]}
+        result["variants"][run] = cc.analyse_variant(
+            positions, a_tokens, b_tokens, third, groups, sent_run, args.duration, args.fuzzy,
+            stats_a, stats_b, index_a)
+        suffix = "" if run == dg_runs[0] else f"-{run.removeprefix('deepgram-nova-3-')}"
+        (out / f"alignment{suffix}.json").write_text(json.dumps(
+            {"a": args.el, "b": run, "positions": cc.alignment_rows(positions, vocab, 0.90)}))
+        samples[run] = cc.audit_sample(positions, 0.90, 0.90, args.per_cell)
+    primary = dg_runs[0]
+    (out / "tables.json").write_text(json.dumps(result, indent=1))
+    (out / "tables.md").write_text(cc.tables_markdown(result))
+    (out / "audit-sample.json").write_text(json.dumps(
+        {"a": args.el, "b": primary, "cutoff": 0.90, "seed": 20261220, "cells": samples[primary]}, indent=1))
+    print(f"wrote {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="asr-pilot")
     parser.add_argument("--root", default=".", help="project root (default: current directory)")
@@ -327,6 +383,19 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("shape", help="print key names and types of a raw response")
     p.add_argument("path")
     p.set_defaults(func=cmd_shape)
+
+    p = sub.add_parser("crosscheck", help="offline: compare the ElevenLabs and Deepgram runs and size review policies")
+    p.add_argument("--dg-runs", default=",".join(cc.DEFAULT_DG_RUNS),
+                   help="comma-separated Deepgram run folders; the first is the primary")
+    p.add_argument("--el", default=cc.DEFAULT_EL, help="the native ElevenLabs run folder (side A)")
+    p.add_argument("--openrouter", default=cc.DEFAULT_OPENROUTER, help="chunked OpenRouter run for the term table")
+    p.add_argument("--no-openrouter", action="store_true", help="leave out the OpenRouter third column")
+    p.add_argument("--no-self-check", action="store_true", help="skip reproducing the earlier single-vendor numbers")
+    p.add_argument("--duration", type=float, default=cc.DEFAULT_DURATION, help="recording length in seconds")
+    p.add_argument("--per-cell", type=int, default=10, help="audit-sample windows per cell")
+    p.add_argument("--fuzzy", type=float, default=0.75, help="fuzzy-match threshold for near variants of a term")
+    p.add_argument("--out", default=None, help="output folder (default results/analysis/crosscheck)")
+    p.set_defaults(func=cmd_crosscheck)
 
     args = parser.parse_args(argv)
     return args.func(args)
