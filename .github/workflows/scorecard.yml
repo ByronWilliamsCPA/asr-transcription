@@ -1,0 +1,77 @@
+# OpenSSF Scorecard: runs ossf/scorecard-action directly (not through the org
+# reusable workflow) so results can be published to the public Scorecard API
+# and the badge. A reusable callee would present the callee repository's OIDC
+# identity and the publication would be rejected.
+#
+# Permissions follow the scorecard-action README for publish_results: no
+# workflow-level write scopes; the single job requests exactly the scopes the
+# action needs.
+#
+# Check-run names published by this workflow:
+#   "Scorecard analysis"  (single job)
+name: Scorecard
+
+on:
+  # Re-score when branch protection changes.
+  branch_protection_rule:
+  schedule:
+    # Weekly on Mondays at 01:00 UTC; scores change with repository settings
+    # and the upstream check set even when no commit lands.
+    - cron: '0 1 * * 1'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Upload the SARIF results to the code scanning dashboard.
+      security-events: write
+      # Publish results and obtain the OIDC token for the Scorecard API.
+      id-token: write
+      # Read the repository contents.
+      contents: read
+      # Read workflow runs (needed for private repositories; harmless here).
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Publish to the public Scorecard API so the badge and the
+          # api.securityscorecards.dev result stay current. This repository
+          # is public, which publish_results requires.
+          publish_results: true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 5
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          sarif_file: results.sarif
