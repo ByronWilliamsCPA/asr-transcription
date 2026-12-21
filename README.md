@@ -1,8 +1,8 @@
 # ASR transcription pilot
 
 Compares speech-to-text models on one public meeting recording and renders
-each result as an accessible HTML transcript. See
-`docs/superpowers/specs/2026-12-17-asr-pilot-design.md`.
+each result as an accessible HTML transcript. The decisions behind the design
+are recorded in `docs/adr/`; the results are in `REPORT.md`.
 
 Keys: set `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` and `OPENROUTER_API_KEY` in the
 environment, or point `ASR_PILOT_ENV_FILE` at a `.env` that defines them. Only
