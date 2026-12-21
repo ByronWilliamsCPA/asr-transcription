@@ -10,3 +10,9 @@ node_modules/
 /lighthouse.*/
 **/lighthouse.*/
 sources/
+
+# Git worktrees created inside the project
+.worktrees/
+
+# Generated compliance audit reports
+docs/compliance-reports/
