@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import re
 import unicodedata
 from bisect import bisect_left
@@ -25,7 +26,7 @@ from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from .schema import JSON
@@ -2013,107 +2014,6 @@ def speaker_table(
     return rows
 
 
-_MT_SIZE = 624
-_MT_SHIFT = 397
-_MT_MASK = 0xFFFFFFFF
-_MT_UPPER = 0x80000000
-_MT_LOWER = 0x7FFFFFFF
-_MT_MATRIX_A = 0x9908B0DF
-
-
-def _mt_words(seed: int) -> Iterator[int]:
-    """The 32-bit outputs of the Mersenne Twister that `random.Random(seed)` is built on, without `random`.
-
-    The audit sample is only a reproducible selection for later human labelling, never anything secret, so it does
-    not need a cryptographic generator. It does need the same sample for the same seed as earlier runs gave, which
-    is what the standard library's MT19937 produces when seeded with an int (`init_by_array` over the 32-bit words
-    of the absolute value, least significant first); this repeats those steps exactly.
-
-    Args:
-        seed (int): Integer seed; only its absolute value matters.
-
-    Yields:
-        int: The next tempered output, from 0 to 2**32 - 1.
-    """
-    state = [0] * _MT_SIZE
-    state[0] = 19650218
-    for k in range(1, _MT_SIZE):
-        state[k] = (1812433253 * (state[k - 1] ^ (state[k - 1] >> 30)) + k) & _MT_MASK
-    key: list[int] = []
-    rest = abs(seed)
-    while rest:
-        key.append(rest & _MT_MASK)
-        rest >>= 32
-    key = key or [0]
-    i, j = 1, 0
-    for _ in range(max(_MT_SIZE, len(key))):
-        mixed = state[i] ^ ((state[i - 1] ^ (state[i - 1] >> 30)) * 1664525)
-        state[i] = (mixed + key[j] + j) & _MT_MASK
-        i, j = i + 1, j + 1
-        if i >= _MT_SIZE:
-            state[0] = state[_MT_SIZE - 1]
-            i = 1
-        if j >= len(key):
-            j = 0
-    for _ in range(_MT_SIZE - 1):
-        mixed = state[i] ^ ((state[i - 1] ^ (state[i - 1] >> 30)) * 1566083941)
-        state[i] = (mixed - i) & _MT_MASK
-        i += 1
-        if i >= _MT_SIZE:
-            state[0] = state[_MT_SIZE - 1]
-            i = 1
-    state[0] = _MT_UPPER
-    while True:
-        for k in range(_MT_SIZE):
-            y = (state[k] & _MT_UPPER) | (state[(k + 1) % _MT_SIZE] & _MT_LOWER)
-            twist = _MT_MATRIX_A if y & 1 else 0
-            state[k] = state[(k + _MT_SHIFT) % _MT_SIZE] ^ (y >> 1) ^ twist
-        for word in state:
-            y = word ^ (word >> 11)
-            y ^= (y << 7) & 0x9D2C5680
-            y ^= (y << 15) & 0xEFC60000
-            yield y ^ (y >> 18)
-
-
-def _mt_getrandbits(words: Iterator[int], k: int) -> int:
-    """An integer of `k` random bits from 32-bit outputs, the first output being the low word.
-
-    Args:
-        words (Iterator[int]): Source of 32-bit outputs, such as `_mt_words`.
-        k (int): Number of bits wanted, at least 1.
-
-    Returns:
-        int: An integer from 0 to 2**k - 1; a final partial word keeps its top bits.
-    """
-    value, shift = 0, 0
-    while k > 0:
-        word = next(words)
-        if k < 32:
-            word >>= 32 - k
-        value |= word << shift
-        shift += 32
-        k -= 32
-    return value
-
-
-def _mt_shuffle(words: Iterator[int], items: list[int]) -> None:
-    """Shuffle `items` in place, last index first (Fisher-Yates), as `random.Random.shuffle` does.
-
-    Each swap partner is drawn by rejection sampling on the bit length of the bound, as the standard library does.
-
-    Args:
-        words (Iterator[int]): Source of 32-bit outputs, such as `_mt_words`; consumed as the shuffle draws.
-        items (list[int]): The list to reorder.
-    """
-    for i in reversed(range(1, len(items))):
-        bound = i + 1
-        k = bound.bit_length()
-        j = _mt_getrandbits(words, k)
-        while j >= bound:
-            j = _mt_getrandbits(words, k)
-        items[i], items[j] = items[j], items[i]
-
-
 def audit_sample(
     positions: Sequence[Position],
     cutoff_a: float,
@@ -2126,7 +2026,7 @@ def audit_sample(
     Only transcript text (the vendors' own words) and numbers are written. Rarer cells choose first, so they
     are not starved by windows already taken for the larger cells.
     """
-    words = _mt_words(seed)
+    rng = random.Random(seed)
     by_cell: dict[str, list[int]] = {c: [] for c in CELLS}
     for i, p in enumerate(positions):
         by_cell[cell_of(p, cutoff_a, cutoff_b)].append(i)
@@ -2135,7 +2035,7 @@ def audit_sample(
     last = len(positions) - 1
     for cell in sorted(CELLS, key=lambda c: len(by_cell[c])):
         pool = list(by_cell[cell])
-        _mt_shuffle(words, pool)
+        rng.shuffle(pool)
         for i in pool:
             if len(chosen[cell]) >= per_cell:
                 break

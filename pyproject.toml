@@ -62,7 +62,11 @@ select = [
 # Skipping them in config (rather than per line) keeps `bandit -c pyproject.toml` exit 0 in
 # the org security workflow, which has no baseline option. Re-check this note if a subprocess
 # call is ever built from fetched or vendor-supplied text.
-skips = ["B404", "B603"]
+# B311 (pseudo-random generators) flags `random` in crosscheck.audit_sample. The only use is a
+# seeded, deterministic shuffle that picks which spans a human audits, reproducibly; it is not
+# security-sensitive and must stay seed-compatible with earlier samples, so it keeps the
+# standard library `random.Random(seed)`.
+skips = ["B311", "B404", "B603"]
 
 [tool.basedpyright]
 pythonVersion = "3.12"
