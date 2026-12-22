@@ -26,6 +26,8 @@ All notable changes to this project are recorded here. The format follows
 - `LICENSE` (MIT), `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
 - Windows notes in the README: the test suite was verified on native Windows,
   and the review key file takes the permissions of its folder there.
+- A `Windows tests` workflow that runs the test suite on a native Windows runner
+  for pull requests and pushes to `main`.
 
 ### Changed
 
