@@ -1,0 +1,42 @@
+# SBOM: generates CycloneDX SBOMs, scans them for vulnerabilities (Grype and
+# OSV-Scanner), and checks dependency licenses through the org reusable
+# workflow. The SBOM artifacts ("sboms") are uploaded on every push to main.
+#
+# Check-run names published by this workflow:
+#   "SBOM & Security / <callee job>"  (reusable-workflow callee jobs, prefixed)
+name: SBOM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/sbom.yml
+  schedule:
+    # Weekly scan on Mondays at 08:00 UTC; new CVEs land against unchanged lockfiles.
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sbom-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom:
+    name: SBOM & Security
+    permissions:
+      contents: read
+    uses: ByronWilliamsCPA/.github/.github/workflows/python-sbom.yml@daee6ae560d8c22fa0bb45837b313e56f77e1532  # v12.1.9
+    with:
+      python-version: '3.12'
+      fail-on-vulnerabilities: true
+      severity-threshold: 'CRITICAL,HIGH'
+      artifact-retention-days: 90
+      # The build backend is hatchling, so the editable project itself must be
+      # built; opt out of the reusable workflow's default --no-build.
+      no-build: false

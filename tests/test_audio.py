@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import shutil
 import subprocess
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -14,38 +17,61 @@ from asr_transcription.audio import (
     probe_duration,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 SILENCE_STDERR = """[silencedetect @ 0x1] silence_start: 10.5
 [silencedetect @ 0x1] silence_end: 12.5 | silence_duration: 2
 [silencedetect @ 0x1] silence_start: 99
 """
 
 
-def test_parse_silencedetect_pairs_and_drops_unfinished():
+def test_parse_silencedetect_pairs_and_drops_unfinished() -> None:
     assert parse_silencedetect(SILENCE_STDERR) == [(10.5, 12.5)]
 
 
-def test_plan_cuts_prefers_silence_near_target():
+def test_plan_cuts_prefers_silence_near_target() -> None:
     silences = [(580.0, 600.0), (1205.0, 1225.0)]  # midpoints 590 and 1215
-    assert plan_cuts(1500.0, silences, target=600.0, window=45.0) == [0.0, 590.0, 1215.0, 1500.0]
+    assert plan_cuts(1500.0, silences, target=600.0, window=45.0) == [
+        0.0,
+        590.0,
+        1215.0,
+        1500.0,
+    ]
 
 
-def test_plan_cuts_without_silence_uses_hard_cuts():
+def test_plan_cuts_without_silence_uses_hard_cuts() -> None:
     assert plan_cuts(1500.0, [], target=600.0) == [0.0, 600.0, 1200.0, 1500.0]
 
 
-def test_plan_cuts_short_audio_is_single_part():
+def test_plan_cuts_short_audio_is_single_part() -> None:
     assert plan_cuts(300.0, [], target=600.0) == [0.0, 300.0]
 
 
-def test_plan_cuts_ignores_silence_outside_window():
-    assert plan_cuts(1500.0, [(100.0, 110.0)], target=600.0, window=45.0) == [0.0, 600.0, 1200.0, 1500.0]
+def test_plan_cuts_ignores_silence_outside_window() -> None:
+    assert plan_cuts(1500.0, [(100.0, 110.0)], target=600.0, window=45.0) == [
+        0.0,
+        600.0,
+        1200.0,
+        1500.0,
+    ]
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_prepare_end_to_end_on_a_synthetic_tone(tmp_path):
+def test_prepare_end_to_end_on_a_synthetic_tone(tmp_path: Path) -> None:
     source = tmp_path / "tone.mp3"
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=25", str(source)],
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=25",
+            str(source),
+        ],
         check=True,
     )
     audio_dir = tmp_path / "audio"
@@ -68,10 +94,20 @@ def test_prepare_end_to_end_on_a_synthetic_tone(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_prepare_refuses_a_stale_original_copy(tmp_path):
+def test_prepare_refuses_a_stale_original_copy(tmp_path: Path) -> None:
     source = tmp_path / "tone.mp3"
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=12", str(source)],
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=12",
+            str(source),
+        ],
         check=True,
     )
     audio_dir = tmp_path / "audio"
@@ -85,20 +121,32 @@ def test_prepare_refuses_a_stale_original_copy(tmp_path):
 # --- re-running prepare against the preserved original and a missing source ---
 
 
-def _tone(path, seconds=12):
+def _tone(path: Path, seconds: float = 12) -> None:
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", str(path)],
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"sine=frequency=440:duration={seconds}",
+            str(path),
+        ],
         check=True,
     )
 
 
-def _snapshot(path):
+def _snapshot(path: Path) -> tuple[bytes, int, int]:
     st = path.stat()
     return (path.read_bytes(), st.st_mtime_ns, st.st_mode)
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_prepare_rerun_with_matching_original_leaves_source_and_original_untouched(tmp_path):
+def test_prepare_rerun_with_matching_original_leaves_source_and_original_untouched(
+    tmp_path: Path,
+) -> None:
     source = tmp_path / "tone.mp3"
     _tone(source)
     audio_dir = tmp_path / "audio"
@@ -115,7 +163,9 @@ def test_prepare_rerun_with_matching_original_leaves_source_and_original_untouch
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_prepare_rerun_with_source_missing_uses_the_recorded_hash(tmp_path):
+def test_prepare_rerun_with_source_missing_uses_the_recorded_hash(
+    tmp_path: Path,
+) -> None:
     source = tmp_path / "tone.mp3"
     _tone(source)
     audio_dir = tmp_path / "audio"
@@ -135,7 +185,9 @@ def test_prepare_rerun_with_source_missing_uses_the_recorded_hash(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
-def test_prepare_rerun_with_source_missing_refuses_a_changed_original(tmp_path):
+def test_prepare_rerun_with_source_missing_refuses_a_changed_original(
+    tmp_path: Path,
+) -> None:
     source = tmp_path / "tone.mp3"
     _tone(source)
     audio_dir = tmp_path / "audio"
@@ -148,22 +200,28 @@ def test_prepare_rerun_with_source_missing_refuses_a_changed_original(tmp_path):
         prepare(source, audio_dir, target=10.0, smoke_seconds=5.0)
 
 
-def test_prepare_with_source_missing_and_nothing_to_reuse_names_both_gaps(tmp_path):
+def test_prepare_with_source_missing_and_nothing_to_reuse_names_both_gaps(
+    tmp_path: Path,
+) -> None:
     audio_dir = tmp_path / "audio"
-    with pytest.raises(FileNotFoundError, match="original.mp3") as err:
+    with pytest.raises(FileNotFoundError, match=r"original\.mp3") as err:
         prepare(tmp_path / "gone.mp3", audio_dir, target=10.0, smoke_seconds=5.0)
     assert "gone.mp3" in str(err.value) and "prep.json" in str(err.value)
 
 
-def test_prepare_with_source_missing_and_original_but_no_recorded_hash_raises_clearly(tmp_path):
+def test_prepare_with_source_missing_and_original_but_no_recorded_hash_raises_clearly(
+    tmp_path: Path,
+) -> None:
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     (audio_dir / "original.mp3").write_bytes(b"orphan")
-    with pytest.raises(FileNotFoundError, match="prep.json"):
+    with pytest.raises(FileNotFoundError, match=r"prep\.json"):
         prepare(tmp_path / "gone.mp3", audio_dir, target=10.0, smoke_seconds=5.0)
 
 
 @pytest.mark.parametrize("target", [0.0, -600.0, 0])
-def test_plan_cuts_rejects_a_non_positive_target_instead_of_looping_forever(target):
+def test_plan_cuts_rejects_a_non_positive_target_instead_of_looping_forever(
+    target: float,
+) -> None:
     with pytest.raises(ValueError, match="target"):
         plan_cuts(1500.0, [], target=target)

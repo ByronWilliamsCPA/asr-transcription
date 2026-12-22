@@ -1,0 +1,42 @@
+# REUSE compliance: validates the REUSE 3.0 specification (SPDX license and
+# copyright metadata). Mirrors the org repository's own reuse.yml, with no
+# path filter so the required check always reports.
+#
+# Check-run names published by this workflow:
+#   "Check REUSE Compliance"
+name: REUSE Compliance
+
+on:
+  merge_group:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: reuse-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reuse:
+    name: Check REUSE Compliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: REUSE compliance check
+        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5  # v6.0.0

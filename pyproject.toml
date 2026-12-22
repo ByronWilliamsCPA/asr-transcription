@@ -12,7 +12,16 @@ dependencies = ["httpx>=0.27", "jinja2>=3.1"]
 asr-transcription = "asr_transcription.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "bandit>=1.9.4",
+    "basedpyright>=1.40.2",
+    "interrogate>=1.7.0",
+    "pip-audit>=2.10.1",
+    "pydoclint>=0.12.0",
+    "pytest>=8",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -24,3 +33,51 @@ packages = ["src/asr_transcription"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = [
+    # Baseline families (cover the rules Ruff enables by default, minus E501,
+    # which `ruff format` owns).
+    "E4", "E7", "E9", "F", "W", "I", "B", "UP", "SIM", "RUF",
+    "PLE", "PLW", "DTZ", "PERF", "C4", "PIE",
+    # PyStrict-aligned additions.
+    "BLE", "EM", "SLF", "INP", "ISC", "PGH", "RSE", "TID", "YTT", "FA",
+    "T10", "G", "ANN", "TCH", "FBT", "TRY", "ERA", "FURB", "LOG", "ASYNC",
+]
+# PLW1514 (unspecified-encoding) is a preview rule. Text I/O without `encoding=` follows the
+# Windows code page, so env files and results would decode differently there. Only this one
+# preview rule is enabled; `explicit-preview-rules` keeps every other preview rule off.
+preview = true
+explicit-preview-rules = true
+extend-select = ["PLW1514"]
+
+[tool.ruff.lint.per-file-ignores]
+# Unit tests exercise internal helpers directly (`_select`, `_describe_failure`, the review
+# JSON readers, the audit-sample generator); that is the purpose of a unit test, not a leak
+# of private state. Production code under src/ keeps SLF001 enforced.
+"tests/**" = ["SLF001"]
+
+[tool.bandit]
+# B404 (import subprocess) and B603 (subprocess call without a shell) are the only findings
+# bandit raises on src/, and both describe the same fact: the pipeline runs ffmpeg, node and
+# Lighthouse. Every call passes a fixed program name and an argv list, never `shell=True`, and
+# the paths in it come from the operator's own command line, not from untrusted input.
+# Skipping them in config (rather than per line) keeps `bandit -c pyproject.toml` exit 0 in
+# the org security workflow, which has no baseline option. Re-check this note if a subprocess
+# call is ever built from fetched or vendor-supplied text.
+# B311 (pseudo-random generators) flags `random` in crosscheck.audit_sample. The only use is a
+# seeded, deterministic shuffle that picks which spans a human audits, reproducibly; it is not
+# security-sensitive and must stay seed-compatible with earlier samples, so it keeps the
+# standard library `random.Random(seed)`.
+skips = ["B311", "B404", "B603"]
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+pythonPlatform = "All"
+typeCheckingMode = "strict"
+strictListInference = true
+strictDictionaryInference = true
+strictSetInference = true

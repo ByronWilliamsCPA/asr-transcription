@@ -19,7 +19,9 @@ _KEY_VARS = (
 
 
 @pytest.fixture(autouse=True)
-def _isolate_keys_and_home(tmp_path, monkeypatch):
+def _isolate_keys_and_home(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> pathlib.Path:
     for name in _KEY_VARS:
         monkeypatch.delenv(name, raising=False)
     home = tmp_path / "home"

@@ -1,0 +1,77 @@
+# Pre-commit configuration.
+#
+# Install both hook types so commitizen can see the commit message:
+#   pre-commit install
+default_install_hook_types: [pre-commit, commit-msg]
+
+# Baselines (basedpyright, detect-secrets) are recorded snapshots of
+# debt that existed when each linter was onboarded. They are not a license for
+# new violations: any finding not already in a baseline fails the hook.
+# Shrink a baseline by fixing findings and regenerating it; never grow it to
+# make a failing hook pass.
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: "580f4ecf88124e8226fb96231fe92f115d14b339"  # v0.17.8
+    hooks:
+      - id: ruff
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: "92ae8b82fb422a639f0ed8d99e96cea769594e08"  # 1.9.4
+    hooks:
+      - id: bandit
+        # Scoped to src/: bandit B101 (assert) is expected in pytest tests.
+        # No baseline: src/ is clean, and the two skips (B404, B603) live in
+        # [tool.bandit] in pyproject.toml, the same config the org CI reads.
+        args: ["-c", "pyproject.toml"]
+        files: ^src/
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: "01886c8a910c64595c47f186ca1ffc0b77fa5458"  # v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]
+        stages: [pre-commit]
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: "d404e5f8df91caf272f64aaa0330d88504f09d28"  # v4.20.6
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]
+
+  - repo: local
+    hooks:
+      # Local system hooks run from the project environment so the dev-group
+      # versions pinned in uv.lock are used. Local hooks have no rev.
+      - id: basedpyright
+        name: basedpyright
+        # Reads .basedpyright/baseline.json automatically (existing errors
+        # only). Regenerate with `uv run basedpyright --writebaseline src/`.
+        entry: uv run --no-sync basedpyright src/
+        language: system
+        types: [python]
+        files: ^src/
+        pass_filenames: false
+
+      - id: pydoclint
+        name: pydoclint
+        entry: uv run --no-sync pydoclint --style=google
+        language: system
+        types: [python]
+        files: ^src/
+
+      - id: interrogate
+        alias: interrogate-src
+        name: interrogate (src/ docstring coverage)
+        entry: uv run --no-sync interrogate -v --fail-under 80 src/
+        language: system
+        types: [python]
+        files: ^src/
+        pass_filenames: false
+
+      - id: no-em-dash
+        name: no-em-dash
+        description: Reject the em-dash character (U+2014) in text files.
+        entry: "\\xe2\\x80\\x94"
+        language: pygrep
+        types: [text]

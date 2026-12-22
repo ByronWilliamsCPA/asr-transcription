@@ -1,0 +1,67 @@
+# Security analysis: delegates Bandit and OSV-Scanner to the org reusable
+# workflow, then publishes the bare "Security Gate Validation" check that the
+# org ruleset requires.
+#
+# Check-run names published by this workflow:
+#   "Security Analysis / <callee job>"  (reusable-workflow callee jobs, prefixed,
+#                                        including "Security Analysis / Security Gate Validation")
+#   "Security Gate Validation"          (local aggregator job, bare name)
+name: Security Analysis
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
+  schedule:
+    # Weekly scan on Mondays at 09:00 UTC; OSV-Scanner results change with the
+    # CVE feed even when no commit lands.
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-analysis-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Security Analysis
+    # The callee needs exactly these two scopes (see the caller permission
+    # contract in python-security-analysis.yml); more would be over-granting.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ByronWilliamsCPA/.github/.github/workflows/python-security-analysis.yml@daee6ae560d8c22fa0bb45837b313e56f77e1532  # v12.1.9
+    with:
+      python-version: '3.12'
+      source-directory: src
+      # The build backend is hatchling, so uv must be allowed to build the
+      # project itself; do not pass --no-build.
+      no-build: false
+
+  security-gate-validation:
+    name: Security Gate Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [security]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          # deferral: 2027-02-28 switch to egress-policy: block once the allowed endpoints are verified
+          egress-policy: audit
+
+      - name: Check security scan results
+        env:
+          SECURITY_RESULT: ${{ needs.security.result }}
+        run: |
+          if [ "$SECURITY_RESULT" != "success" ]; then
+            echo "::error::Security Gate Validation failed: security scan result is $SECURITY_RESULT"
+            exit 1
+          fi
+          echo "Security Gate Validation passed"

@@ -1,0 +1,34 @@
+# Codecov configuration. Coverage targets follow the org standard: 80% project
+# coverage, 90% on new code.
+codecov:
+  require_ci_to_pass: true
+
+coverage:
+  precision: 2
+  round: down
+  range: 70..95
+  status:
+    project:
+      default:
+        target: 80%
+        threshold: 1%
+        # Do not block doc-only or config-only pull requests that upload no coverage.
+        if_not_found: success
+    patch:
+      default:
+        target: 90%
+        threshold: 5%
+        if_not_found: success
+
+# Flag paths filter the SOURCE files a flag reports on (not the test files).
+# The suite is a single flat tests/ directory today, so both flags report on the
+# package; a test run uploads under the flag matching the tests it executed.
+flags:
+  unit:
+    carryforward: true
+    paths:
+      - src/asr_transcription/
+  integration:
+    carryforward: true
+    paths:
+      - src/asr_transcription/

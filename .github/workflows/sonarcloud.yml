@@ -1,0 +1,54 @@
+# SonarCloud analysis through the org reusable workflow.
+#
+# Check-run names published by this workflow:
+#   "SonarCloud Analysis / <callee job>"  (reusable-workflow callee jobs, prefixed)
+name: SonarCloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # No merge_group trigger: SonarCloud is not a required check, so the merge
+  # queue does not wait on it.
+  # #ASSUME: no ruleset lists a SonarCloud check as required.
+  # #VERIFY: before making it required, add merge_group here, or the merge queue
+  # will wait forever on a check that never reports.
+
+permissions: {}
+
+concurrency:
+  group: sonarcloud-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarcloud:
+    name: SonarCloud Analysis
+    # A called workflow cannot hold more permissions than its caller grants. The
+    # reusable workflow's PR-comment job requests pull-requests: write, so without
+    # this block every run ends in startup_failure before any job starts.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ByronWilliamsCPA/.github/.github/workflows/python-sonarcloud.yml@daee6ae560d8c22fa0bb45837b313e56f77e1532  # v12.1.9
+    # Values mirror sonar-project.properties. The Sonar organization key is
+    # lowercase; the project key keeps the GitHub organization's capitals.
+    # #ASSUME: SONAR_TOKEN belongs to a member of the byronwilliamscpa Sonar
+    # organization, and Automatic Analysis is disabled on this project (CI
+    # analysis and Automatic Analysis cannot both run on one project).
+    # #VERIFY: the SonarCloud Analysis job log shows an uploaded analysis and the
+    # sonarcloud.io project dashboard shows a new analysis for this commit.
+    with:
+      sonar-organization: byronwilliamscpa
+      sonar-project-key: ByronWilliamsCPA_asr-transcription
+      # requires-python is ">=3.12" with no ceiling: declare every version the
+      # source supports, because Sonar gates version-specific rules on all of them.
+      python-version: '3.12'
+      sonar-python-version: '3.12,3.13,3.14'
+      # The build backend is hatchling, so uv must be allowed to build the project.
+      no-build: false
+      # Fail loudly on a missing token instead of reporting a green check with no
+      # analysis behind it. Fork pull requests receive no secrets and will fail.
+      skip-if-no-token: false
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

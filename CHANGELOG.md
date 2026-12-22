@@ -24,9 +24,22 @@ All notable changes to this project are recorded here. The format follows
 - Architecture decision records in `docs/adr/`, including the choice to use no
   ground truth and report no word error rate (ADR 0001).
 - `LICENSE` (MIT), `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
+- Windows notes in the README: the test suite was verified on native Windows,
+  and the review key file takes the permissions of its folder there.
+- A `Windows tests` workflow that runs the test suite on a native Windows runner
+  for pull requests and pushes to `main`.
 
 ### Changed
 
 - The environment variable that names a `.env` file is now
   `ASR_TRANSCRIPTION_ENV_FILE`. The key loader searches only that file, or `.env`
   in the current working directory; exported variables take precedence.
+
+### Fixed
+
+- Environment files are now read as UTF-8 on every platform, instead of the
+  Windows code page. All other text files the tool reads or writes are also
+  opened with an explicit UTF-8 encoding, and the lint config now flags any that
+  are not.
+- Passing a folder as the answers or key file to `review-tally` now reports "not
+  a regular file" on Windows too, instead of a bare `PermissionError`.

@@ -1,0 +1,10 @@
+version = 1
+
+# No file carries an inline SPDX header, so one aggregate annotation covers
+# every file. "aggregate" also keeps working if per-file headers are added later.
+# Holder and license match the copyright line in LICENSE and pyproject.toml.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Byron Williams"
+SPDX-License-Identifier = "MIT"

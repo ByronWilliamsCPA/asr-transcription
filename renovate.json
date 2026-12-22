@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>ByronWilliamsCPA/.github:renovate"
+  ],
+  "enabledManagers": [
+    "pep621",
+    "github-actions",
+    "npm",
+    "pre-commit"
+  ],
+  "packageRules": [
+    {
+      "description": "Advance org reusable-workflow SHA pins to the latest semver release tag. No followTag: the org tag-protection ruleset makes every vX.Y.Z tag immutable and no floating major tag exists, so a followed tag would freeze pins permanently.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "/^ByronWilliamsCPA\\/\\.github/"
+      ],
+      "versioning": "semver"
+    }
+  ]
+}
