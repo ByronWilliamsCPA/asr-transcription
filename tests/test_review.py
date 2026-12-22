@@ -1121,9 +1121,11 @@ def test_tally_says_the_baseline_had_the_standing_key_terms_and_qualifies_the_sp
 
 def test_the_page_module_and_cli_never_call_the_baseline_keyless() -> None:
     for path in (Path(review.__file__), Path(review.__file__).with_name("cli.py")):
-        text = path.read_text().lower()
+        text = path.read_text(encoding="utf-8").lower()
         assert "(no key term" not in text and "no key terms)" not in text, path.name
-    assert "no key terms" not in Path(review.__file__).read_text().lower()
+    assert (
+        "no key terms" not in Path(review.__file__).read_text(encoding="utf-8").lower()
+    )
 
 
 # --- tally never prints a traceback ---
@@ -1449,10 +1451,13 @@ def test_the_key_is_private_and_the_page_is_not(tmp_path: Path) -> None:
         review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
     finally:
         os.umask(old)
-    assert (run / "review-key.json").stat().st_mode & 0o777 == 0o600, (
-        "the key unblinds the review"
-    )
-    assert (run / "review.html").stat().st_mode & 0o777 == 0o644
+    if os.name == "posix":
+        # Windows has no POSIX modes; there the key inherits the permissions of its folder.
+        assert (run / "review-key.json").stat().st_mode & 0o777 == 0o600, (
+            "the key unblinds the review"
+        )
+        assert (run / "review.html").stat().st_mode & 0o777 == 0o644
+    assert "review-key.json" in {f.name for f in run.iterdir()}
     assert not [f for f in run.iterdir() if f.name.endswith(".tmp")]
 
 
@@ -1476,11 +1481,16 @@ def test_the_folder_is_synced_after_the_last_rename(
     monkeypatch.setattr(os, "replace", replace)
     monkeypatch.setattr(os, "fsync", fsync)
     review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
-    assert (
-        events[-1] == "fsync:dir"
-        and events.index("replace:review-key.json") < len(events) - 1
-    ), events
     assert events.count("fsync:file") == 2
+    assert events.index("replace:review.html") < events.index("replace:review-key.json")
+    if os.name == "posix":
+        assert (
+            events[-1] == "fsync:dir"
+            and events.index("replace:review-key.json") < len(events) - 1
+        ), events
+    else:
+        # _sync_folder deliberately does nothing where a folder cannot be opened (Windows).
+        assert "fsync:dir" not in events, events
 
 
 def test_the_atomic_write_docstring_does_not_promise_a_refusal_it_does_not_make() -> (
@@ -1824,8 +1834,16 @@ def test_a_regular_file_is_read_and_a_pipe_with_no_writer_or_a_folder_is_refused
         assert (
             "not a regular file" in _read_in_a_thread(fifo)["error"]
         )  # no writer: a blocking open would hang
+
+
+def test_a_link_to_a_regular_file_is_read(tmp_path: Path) -> None:
+    good = tmp_path / "ok.json"
+    good.write_text('{"x": 1}')
     link = tmp_path / "link.json"
-    link.symlink_to(good)
+    try:
+        link.symlink_to(good)
+    except (OSError, NotImplementedError):
+        pytest.skip("this OS or account may not create symlinks")
     assert _read_in_a_thread(link) == {"value": {"x": 1}}, (
         "a link to a regular file is fine"
     )
@@ -1911,9 +1929,12 @@ def test_a_temporary_name_that_already_exists_is_never_reused_or_followed(
         ["aaaaaaaaaaaa", "aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd"]
     )
     monkeypatch.setattr(review.secrets, "token_hex", lambda _n: next(names))
-    (run / ".review.html.aaaaaaaaaaaa.tmp").symlink_to(
-        victim
-    )  # a planted link at the first name
+    try:
+        (run / ".review.html.aaaaaaaaaaaa.tmp").symlink_to(
+            victim
+        )  # a planted link at the first name
+    except (OSError, NotImplementedError):
+        pytest.skip("this OS or account may not create symlinks")
     review.write_review(run, run.parent / "deepgram-nova-3", [], seed=1)
     assert victim.read_text() == "precious", (
         "an existing temporary name was written through"

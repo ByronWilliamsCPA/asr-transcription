@@ -91,7 +91,7 @@ def _fake_audit_tools(
             out = next(
                 a.split("=", 1)[1] for a in cmd if a.startswith("--output-path=")
             )
-        Path(out).write_text(json.dumps(payload))
+        Path(out).write_text(json.dumps(payload), encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(audit.subprocess, "run", fake_run)
@@ -147,7 +147,7 @@ def test_run_audit_gives_lighthouse_a_served_http_url_not_a_file_url(
             out = next(
                 a.split("=", 1)[1] for a in cmd if a.startswith("--output-path=")
             )
-        Path(out).write_text(json.dumps(payload))
+        Path(out).write_text(json.dumps(payload), encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(audit.subprocess, "run", fake_run)

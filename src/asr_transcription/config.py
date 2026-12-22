@@ -27,7 +27,7 @@ def _lines(path: Path) -> list[str]:
     if not path.is_file():
         return []
     out = []
-    for raw_line in path.read_text().splitlines():
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if line and not line.startswith("#"):
             out.append(line)
@@ -73,4 +73,6 @@ def load_agenda(path: Path) -> list[JSON]:
     """
     if not path.is_file():
         return []
-    return sorted(json.loads(path.read_text()), key=lambda a: a["start"])
+    return sorted(
+        json.loads(path.read_text(encoding="utf-8")), key=lambda a: a["start"]
+    )

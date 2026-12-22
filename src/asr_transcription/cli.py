@@ -371,7 +371,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         # One bad contender (even a TypeError) must not stop the rest.
         try:
             with _isolate():
-                mode = json.loads((out / "summary.json").read_text())["parts_mode"]
+                mode = json.loads((out / "summary.json").read_text(encoding="utf-8"))[
+                    "parts_mode"
+                ]
                 parts = load_parts(root / "audio", mode, smoke=args.smoke)
                 # Only a contender with its own list needs it: its sidecar records the list it was run with.
                 hints = (
@@ -380,7 +382,7 @@ def cmd_build(args: argparse.Namespace) -> int:
                 raws = load_verified_raws(c, parts, mode, out / "raw", hints)
                 transcript = normalize(c, list(zip(parts, raws, strict=True)))
                 (out / "normalized.json").write_text(
-                    json.dumps(transcript.to_dict(), indent=2)
+                    json.dumps(transcript.to_dict(), indent=2), encoding="utf-8"
                 )
                 # A rewritten page invalidates any audit of the old one; drop it so the report cannot show it.
                 for name in RESULT_FILES:
@@ -391,7 +393,8 @@ def cmd_build(args: argparse.Namespace) -> int:
                         c.label,
                         agenda,
                         datetime.now().astimezone().date().isoformat(),
-                    )
+                    ),
+                    encoding="utf-8",
                 )
                 print(f"{cid}: built {len(transcript.segments)} segments")
         except _ContenderFailed as failure:
@@ -480,7 +483,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         )
         return 1
     text = build_report(run_dir, load_terms(root / "scoring" / "spot_terms.txt"))
-    (run_dir / "REPORT.md").write_text(text)
+    (run_dir / "REPORT.md").write_text(text, encoding="utf-8")
     print(f"wrote {run_dir / 'REPORT.md'}")
     return 0
 
@@ -561,7 +564,12 @@ def cmd_shape(args: argparse.Namespace) -> int:
     Returns:
         int: The exit status, always 0.
     """
-    print(json.dumps(describe_shape(json.loads(Path(args.path).read_text())), indent=2))
+    print(
+        json.dumps(
+            describe_shape(json.loads(Path(args.path).read_text(encoding="utf-8"))),
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -673,12 +681,13 @@ def cmd_crosscheck(args: argparse.Namespace) -> int:
                     "cutoff": 0.90,
                     "positions": cc.alignment_rows(positions, vocab, 0.90),
                 }
-            )
+            ),
+            encoding="utf-8",
         )
         samples[run] = cc.audit_sample(positions, 0.90, 0.90, args.per_cell)
     primary = dg_runs[0]
-    (out / "tables.json").write_text(json.dumps(result, indent=1))
-    (out / "tables.md").write_text(cc.tables_markdown(result))
+    (out / "tables.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    (out / "tables.md").write_text(cc.tables_markdown(result), encoding="utf-8")
     (out / "audit-sample.json").write_text(
         json.dumps(
             {
@@ -689,7 +698,8 @@ def cmd_crosscheck(args: argparse.Namespace) -> int:
                 "cells": samples[primary],
             },
             indent=1,
-        )
+        ),
+        encoding="utf-8",
     )
     print(f"wrote {out}")
     return 0

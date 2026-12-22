@@ -283,7 +283,9 @@ def _verify_original(source: Path, original: Path, prep_json: Path) -> tuple[int
             msg = f"{original} does not match the source {source}; delete it and re-run prep"
             raise ValueError(msg)
         return source.stat().st_size, digest
-    recorded: JSON = json.loads(prep_json.read_text()) if prep_json.exists() else {}
+    recorded: JSON = (
+        json.loads(prep_json.read_text(encoding="utf-8")) if prep_json.exists() else {}
+    )
     if not original.exists() or not recorded.get("source_sha256"):
         msg = f"source {source} is missing and there is no {original} with a sha256 recorded in {prep_json} to reuse"
         raise FileNotFoundError(msg)
@@ -340,7 +342,7 @@ def prepare(
         "silences_found": len(silences),
         "chunks": [{**asdict(p), "path": str(p.path)} for p in parts],
     }
-    (audio_dir / "prep.json").write_text(json.dumps(info, indent=2))
+    (audio_dir / "prep.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return info
 
 
@@ -355,7 +357,7 @@ def load_parts(audio_dir: Path, mode: str, *, smoke: bool) -> list[Part]:
     Returns:
         list[Part]: The parts, in order.
     """
-    info = json.loads((audio_dir / "prep.json").read_text())
+    info = json.loads((audio_dir / "prep.json").read_text(encoding="utf-8"))
     if smoke:
         return [Part(0, 0.0, info["smoke_seconds"], Path(info["smoke"]))]
     if mode == "whole":

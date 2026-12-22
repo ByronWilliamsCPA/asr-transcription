@@ -48,7 +48,7 @@ def parse_env_file(path: Path, names: Iterable[str] = KEY_NAMES) -> dict[str, st
     """
     wanted = set(names)
     found: dict[str, str] = {}
-    for raw_line in path.read_text().splitlines():
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue

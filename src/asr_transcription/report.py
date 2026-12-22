@@ -86,9 +86,13 @@ def _load(run_dir: Path, cid: str) -> tuple[JSON, Transcript, JSON | None] | Non
     summary_path = base / "summary.json"
     return (
         # A missing summary.json is treated as unknown values rather than a crash.
-        json.loads(summary_path.read_text()) if summary_path.exists() else {},
-        Transcript.from_dict(json.loads((base / "normalized.json").read_text())),
-        json.loads((base / "audit" / "audit_summary.json").read_text())
+        json.loads(summary_path.read_text(encoding="utf-8"))
+        if summary_path.exists()
+        else {},
+        Transcript.from_dict(
+            json.loads((base / "normalized.json").read_text(encoding="utf-8"))
+        ),
+        json.loads((base / "audit" / "audit_summary.json").read_text(encoding="utf-8"))
         if (base / "audit" / "audit_summary.json").exists()
         else None,
     )
@@ -122,7 +126,9 @@ def _expected_parts(base: Path) -> int | None:
     """
     # summary.json is written only after the last part, and records how many parts the run had.
     try:
-        parts = json.loads((base / "summary.json").read_text()).get("parts")
+        parts = json.loads((base / "summary.json").read_text(encoding="utf-8")).get(
+            "parts"
+        )
     except (OSError, ValueError, AttributeError):
         return None
     return parts if isinstance(parts, int) else None

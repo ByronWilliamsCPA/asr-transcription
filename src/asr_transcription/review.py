@@ -1687,6 +1687,8 @@ def _read_capped(path: Path, label: str) -> bytes:
     The file is opened without blocking (a named pipe with no writer would otherwise hang the open) and
     checked on the open handle, so a pipe, a device or a folder is refused instead of read, with no gap
     between the check and the read. At most MAX_JSON_BYTES + 1 bytes are read, whatever the size says.
+    A folder is also refused up front, before opening: Windows raises PermissionError when a folder is
+    opened as a file, which would hide the real reason behind an unrelated error.
 
     Args:
         path (Path): The file to read.
@@ -1699,6 +1701,12 @@ def _read_capped(path: Path, label: str) -> bytes:
         ReviewError: If the file is not a regular file, or is longer than MAX_JSON_BYTES.
         OSError: If the file cannot be opened or read.
     """
+    not_regular = f"the {label} file is not a regular file; not reading it"
+    # #ASSUME: opening a folder fails with PermissionError on Windows, before any type check can run.
+    # #VERIFY: the folder case in test_a_regular_file_is_read_and_a_pipe_with_no_writer_or_a_folder_is_refused
+    # must report "not a regular file" on every OS. The fstat check below stays: it is the race-free one.
+    if path.is_dir():
+        raise ReviewError(not_regular)
     fd = os.open(
         path,
         os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0),
@@ -1710,8 +1718,7 @@ def _read_capped(path: Path, label: str) -> bytes:
         raise
     if not regular:
         os.close(fd)
-        msg = f"the {label} file is not a regular file; not reading it"
-        raise ReviewError(msg)
+        raise ReviewError(not_regular)
     with os.fdopen(fd, "rb") as stream:
         raw = stream.read(MAX_JSON_BYTES + 1)
     if len(raw) > MAX_JSON_BYTES:

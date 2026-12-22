@@ -127,9 +127,9 @@ def load_openrouter_elevenlabs_words(raw_dir: Path) -> list[Word]:
     """Words of the chunked OpenRouter Scribe run: chunk-relative times plus the chunk start from the sidecar."""
     out: list[Word] = []
     for path in sorted(raw_dir.glob("part-[0-9][0-9][0-9].json")):
-        meta = json.loads(path.with_suffix(".meta.json").read_text())
+        meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
         offset = float(meta["start"])
-        for w in json.loads(path.read_text()).get("words", []):
+        for w in json.loads(path.read_text(encoding="utf-8")).get("words", []):
             if (
                 w.get("type") in ("audio_event", "spacing")
                 or not str(w.get("word", "")).strip()
@@ -1694,7 +1694,7 @@ def load_term_groups(paths: Iterable[Path]) -> dict[str, str]:
         if not path.is_file():
             continue
         group = "g"
-        for raw_line in path.read_text().splitlines():
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
             if line.startswith("##"):
                 group = line.lstrip("#").strip() or "g"
@@ -2127,7 +2127,7 @@ def _read_json(path: Path) -> JSON:
         JSON: The parsed JSON value.
     """
 
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def load_run_words(root: Path, run_id: str) -> list[Word]:

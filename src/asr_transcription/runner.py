@@ -36,7 +36,7 @@ def _log(path: Path, record: JSON) -> None:
         path (Path): The log file; created if missing.
         record (JSON): The record to write.
     """
-    with path.open("a") as fh:
+    with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
 
 
@@ -48,7 +48,7 @@ def _write_atomic(path: Path, text: str) -> None:
         text (str): The new contents.
     """
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text)
+    tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -149,7 +149,9 @@ def load_verified_raws(
         stem = f"part-{part.index:03d}"
         expected = _meta_for(c, part, parts_mode, hints)
         try:
-            actual = json.loads((raw_dir / f"{stem}.meta.json").read_text())
+            actual = json.loads(
+                (raw_dir / f"{stem}.meta.json").read_text(encoding="utf-8")
+            )
         except (OSError, ValueError) as exc:
             msg = (
                 f"{stem}: sidecar is missing or unreadable ({type(exc).__name__}); "
@@ -168,7 +170,7 @@ def load_verified_raws(
                 f"(sidecar differs in: {', '.join(differs)}); re-run `asr-transcription run {c.id}` before building"
             )
             raise StaleRawError(msg)
-        raws.append(json.loads((raw_dir / f"{stem}.json").read_text()))
+        raws.append(json.loads((raw_dir / f"{stem}.json").read_text(encoding="utf-8")))
     return raws
 
 
@@ -185,9 +187,9 @@ def _load_cached(raw_path: Path, meta_path: Path, expected: JSON) -> JSON | None
             or the response is not a JSON object.
     """
     try:
-        if json.loads(meta_path.read_text()) != expected:
+        if json.loads(meta_path.read_text(encoding="utf-8")) != expected:
             return None
-        raw = json.loads(raw_path.read_text())
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return raw if isinstance(raw, dict) else None
@@ -203,7 +205,7 @@ def _previous_run_fell_back(out_dir: Path) -> bool:
         bool: True only for a readable summary.json with `fallback` true and `parts_mode` "chunks".
     """
     try:
-        summary = json.loads((out_dir / "summary.json").read_text())
+        summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     if not isinstance(summary, dict):

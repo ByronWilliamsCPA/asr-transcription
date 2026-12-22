@@ -176,7 +176,13 @@ def run_audit(html_path: Path, out_dir: Path, root: Path) -> None:
         cwd=root,
     )
     summary = {
-        "lighthouse": summarize_lighthouse(json.loads(lh_path.read_text())),
-        "axe": summarize_axe(json.loads((out_dir / "axe.json").read_text())),
+        "lighthouse": summarize_lighthouse(
+            json.loads(lh_path.read_text(encoding="utf-8"))
+        ),
+        "axe": summarize_axe(
+            json.loads((out_dir / "axe.json").read_text(encoding="utf-8"))
+        ),
     }
-    (out_dir / "audit_summary.json").write_text(json.dumps(summary, indent=2))
+    (out_dir / "audit_summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )

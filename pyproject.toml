@@ -47,6 +47,12 @@ select = [
     "BLE", "EM", "SLF", "INP", "ISC", "PGH", "RSE", "TID", "YTT", "FA",
     "T10", "G", "ANN", "TCH", "FBT", "TRY", "ERA", "FURB", "LOG", "ASYNC",
 ]
+# PLW1514 (unspecified-encoding) is a preview rule. Text I/O without `encoding=` follows the
+# Windows code page, so env files and results would decode differently there. Only this one
+# preview rule is enabled; `explicit-preview-rules` keeps every other preview rule off.
+preview = true
+explicit-preview-rules = true
+extend-select = ["PLW1514"]
 
 [tool.ruff.lint.per-file-ignores]
 # Unit tests exercise internal helpers directly (`_select`, `_describe_failure`, the review
