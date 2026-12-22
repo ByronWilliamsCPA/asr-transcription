@@ -120,7 +120,8 @@ other location is searched.
 ### What was verified
 
 The commands in this README were run on Ubuntu 24.04 under WSL2, from a clean
-clone of the committed branch. Nothing was run on native Windows. As written,
+clone of the committed branch. Apart from the test suite (see
+[Windows notes](#windows-notes)), nothing was run on native Windows. As written,
 the `audit` step looks for `google-chrome` or `chromium` on the PATH and starts
 `node_modules/.bin/lighthouse`, so it should not be expected to work on native
 Windows without changes. On a Windows machine, use WSL2 or a Linux host.
@@ -128,6 +129,16 @@ Windows without changes. On a Windows machine, use WSL2 or a Linux host.
 The steps that need keys (`run` and everything that depends on its output) were
 not re-run for this README. For them only the options were checked against
 `--help` output.
+
+### Windows notes
+
+- The test suite was verified on native Windows with Python 3.12 and uv.
+- Environment files are read as UTF-8.
+- Windows does not support the POSIX `0600` permission mode. The review key file
+  (`review-key.json`, which unblinds the review) therefore takes the permissions
+  of the folder it is written to. Keep the results folder somewhere only the
+  reviewer's account can read.
+- A few tests are POSIX-only and run on Linux CI.
 
 ### Known limitations and open items
 

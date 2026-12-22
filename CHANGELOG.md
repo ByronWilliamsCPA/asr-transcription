@@ -24,6 +24,8 @@ All notable changes to this project are recorded here. The format follows
 - Architecture decision records in `docs/adr/`, including the choice to use no
   ground truth and report no word error rate (ADR 0001).
 - `LICENSE` (MIT), `SECURITY.md`, `CONTRIBUTING.md` and this changelog.
+- Windows notes in the README: the test suite was verified on native Windows,
+  and the review key file takes the permissions of its folder there.
 
 ### Changed
 
